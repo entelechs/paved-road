@@ -40,10 +40,10 @@
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
           {
-            "context": "Build \u00b7 lint \u00b7 tests"
+            "context": "Build · lint · tests"
           },
           {
-            "context": "Container image \u00b7 build and scan"
+            "context": "Container image · build and scan"
           },
           {
             "context": "No secrets in the code (gitleaks)"
@@ -56,6 +56,12 @@
           },
           {
             "context": "Workflow security (actionlint, zizmor)"
+          },
+          {
+            "context": "New dependencies (exist, not brand new)"
+          },
+          {
+            "context": "Database changes (expand first)"
           }
         ]
       }

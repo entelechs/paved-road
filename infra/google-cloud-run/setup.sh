@@ -8,6 +8,7 @@
 #
 # Per project: APIs, an Artifact Registry repository, a Workload Identity pool trusting only this GitHub repository,
 # a deploy service account trusted only for its GitHub environment, and a runtime service account without roles.
+# With BILLING_ACCOUNT=<id> (and BUDGET=<amount in the billing currency>): a monthly budget per project.
 set -euo pipefail
 
 : "${GH_REPO:?}" "${APP_NAME:?}" "${PROJECT_PROD:?}"
@@ -68,6 +69,19 @@ gcloud run deploy "$APP_NAME" --project "$PROJECT_PROD" --region "$REGION" --qui
 FIRST=$(gcloud run services describe "$APP_NAME" --project "$PROJECT_PROD" --region "$REGION" --format='value(status.latestReadyRevisionName)')
 gcloud run services update-traffic "$APP_NAME" --project "$PROJECT_PROD" --region "$REGION" --to-revisions "$FIRST=100" >/dev/null
 PROD_URL=$(gcloud run services describe "$APP_NAME" --project "$PROJECT_PROD" --region "$REGION" --format='value(status.url)')
+
+if [ -n "${BILLING_ACCOUNT:-}" ]; then
+  say "4. Monthly budgets (mail to the billing admins at 80% and 100%)"
+  gcloud services enable billingbudgets.googleapis.com --project "$PROJECT_PROD" >&2
+  for p in $(printf '%s\n' "$PROJECT_PROD" "$PROJECT_PREVIEW" | sort -u); do
+    gcloud billing budgets create --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_PROD" \
+      --display-name "budget-$p" --budget-amount "${BUDGET:-200}" --filter-projects "projects/$p" \
+      --threshold-rule percent=0.8 --threshold-rule percent=1.0 >/dev/null \
+      || echo "  warning: budget for $p not created (needs Billing Account Costs Manager); add it by hand" >&2
+  done
+else
+  say "4. Budgets skipped: set BILLING_ACCOUNT (and BUDGET) to create them"
+fi
 
 say "Done. GitHub variables for $GH_REPO (no secrets needed)"
 REPO_VARS=("DEPLOY_TARGET=google-cloud-run" "APP_NAME=$APP_NAME" "APP_PORT=$PORT" "GCP_REGION=$REGION" "GCP_ARTIFACT_REPO=containers")

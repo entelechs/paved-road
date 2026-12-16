@@ -6,6 +6,12 @@
 - [ ] Tests added or updated
 - [ ] Opened the preview link from the bot comment and clicked through the changed part
 
+## AI help
+<!-- Which AI tools wrote or changed code here, and which parts. Reviewers read AI-written parts with extra care. -->
+- Tools: none / Claude Code / Copilot / other:
+- Parts written mostly by AI:
+- [ ] I read and understand every line, including the AI-written ones
+
 ## Risk
 - [ ] Touches login, permissions, money or personal data → extra human review
 - [ ] Reads from or writes to another system (ERP, CRM, payments) → extra review, plus the owner of that system

@@ -1,0 +1,86 @@
+# Changelog
+
+Every version of the paved road, newest first. An app repository made from the template gets this file too, so a
+template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
+has a lesson per version.
+
+## v0.9.1: fixes from the code review
+- Database guard: rollback methods and sections (EF Core `Down()`, Alembic `downgrade()`, Rails `def down`, goose and
+  dbmate down sections) are no longer read as contract steps; `DROP NOT NULL` passes as an expand step.
+- New-package guard: npm aliases check the package really installed; `pyproject.toml` reads only dependency lists
+  (and Poetry and PDM tables), never tool settings or authors; `DEPS_ALLOW` matches NuGet and PyPI names in any case.
+- Azure: `setup.sh` writes `settings.env` only after you confirm, adopts an installation from before v0.7.0 by
+  replacing its hand-made role assignments, and the Bicep declares the Consumption workload profile. The drift check
+  ignores values what-if cannot evaluate before deploying.
+- Cloud Run: the budget step enables its API and no longer stops the set-up when it fails.
+- `github-settings.sh` warns when a repository has no `CODEOWNERS`; `infra/README.md` explains Copier for existing apps.
+- `templates/Dockerfile.node`: the runtime image no longer contains npm, corepack or yarn (35 known vulnerabilities
+  the template CI found), and starts with `node` directly. Change `server.js` to your app's start file.
+
+## v0.9.0: clarity
+- `AGENTS.md` is the one rules file for every AI tool and the AI review (now its default); `CLAUDE.md` imports it.
+- `docs/pipeline.md`: the guide for teams working in a copy. New copies get their own short `README.md`.
+- Index pages for `infra/` and `docs/runbooks/`; a rewritten template README.
+- `examples/hello-node`: the smallest app on the road. The template's own CI builds, scans and starts it, and
+  *Template self-test* checks the scripts, Bicep and a Copier copy (template repository only).
+
+## v0.8.3: open source
+- The template is public. Adds `SECURITY.md` (private vulnerability reporting) and `CONTRIBUTING.md`; the README
+  says so. Client copies stay private by default.
+
+## v0.8.2: more findings from the first CI run
+- The Semgrep step works in its `sh`-only container again; Dependabot waits a week before proposing a release
+  (cooldown); `claude.yml` no longer persists checkout credentials and documents why its comment trigger is safe.
+
+## v0.8.1: the road's own checks on its own changes
+- Findings from the first pull request run of the new version, fixed: unused loop variables and quoting in workflow
+  scripts (actionlint/shellcheck), a regular expression built from a variable (Semgrep), an explicit non-root `USER`
+  in the .NET Dockerfile template (Trivy), and a recorded false positive for a course exercise (`.gitleaksignore`).
+
+## v0.8.0: evidence for management
+- `report.yml` builds a monthly evidence report from GitHub's own records (release tags, reviews, workflow runs,
+  labelled issues), posts it as an issue and keeps the file for 400 days. Run it by hand for any month.
+
+## v0.7.0: infrastructure as code
+- Azure resources are described in `infra/azure-container-apps/preview.bicep` and `prod.bicep`, with the values in
+  `settings.env` (committed, no secrets). `apply.sh` deploys them; `WHAT_IF=1` shows what would change.
+- `setup.sh` now writes `settings.env`, runs `apply.sh`, and keeps only what the files cannot hold (the first app, Entra).
+  It is safe to run again.
+- Weekly *Infrastructure drift* workflow, per environment with its own identity; opens an issue on differences.
+- Previews get their own Log Analytics workspace (`log-<app>-preview`, 30 days).
+- **For apps set up before v0.7.0:** run `setup.sh` once (it writes `settings.env` and adopts the existing resources),
+  after `WHAT_IF=1 ./apply.sh` to see the differences: the preview environment moves to its own log workspace. Set the
+  production variables `PREVIEW_GH_PRINCIPAL_ID` and `PREVIEW_PULL_PRINCIPAL_ID` it prints.
+
+## v0.6.0: database changes that never break a rollback
+- New required check *Database changes (expand first)*: migration files may only add; drop, rename, type changes,
+  `NOT NULL` and truncate need the label `db-contract`. Knows SQL, EF Core, Django, Rails and Alembic.
+- Runbook `docs/runbooks/database-changes.md` (expand, migrate, contract). `github-settings.sh` creates the labels.
+- Fix: the guard tests in `security.yml` now run with a file pattern (Node does not accept a folder).
+
+## v0.5.0: running in production
+- Azure set-up: alerts on server errors and restarts (mail to `ALERT_EMAIL`, now required), log retention
+  (`LOG_RETENTION_DAYS`, default 90), monthly budgets per resource group (`BUDGET_PROD`, `BUDGET_PREVIEW`).
+- Google Cloud set-up: optional budgets (`BILLING_ACCOUNT`, `BUDGET`).
+- Runbooks in `docs/runbooks/`: alerts, incident procedure, backups and restore drill; an *Incident* issue template.
+- `restore-drill.yml` opens a restore drill issue every quarter.
+
+## v0.4.0: template updates without lock-in
+- Client copies are made with Copier (`infra/new-repo.sh`), which records the template version in `.copier-answers.yml`.
+- `infra/update-from-template.sh` brings a newer version into an app repository as a pull request; conflicts show as
+  markers on the branch.
+- `CODEOWNERS` is filled in from the answers (client owner, reviewer, security reviewer).
+
+## v0.3.0: AI guardrails
+- Claude Code rules for laptops (`templates/claude/managed-settings.json`, via Intune) and for the repository
+  (`.claude/settings.json`).
+- New required check: every npm, PyPI or NuGet package a pull request adds must exist and be older than `MIN_AGE_DAYS`.
+- Sensitive paths (auth, login, permissions, payments, billing, personal data) need the security reviewer.
+- The pull request template asks which parts AI wrote.
+
+## v0.2.0: course foundations
+- Lessons 1 to 5 in `docs/course/` (template repository only).
+
+## v0.1.0: first version
+- Checks on every pull request, previews behind sign-in, approved blue/green releases with protected release tags,
+  rollback, monitoring; adapters for Azure Container Apps, Google Cloud Run and a VM with Docker.

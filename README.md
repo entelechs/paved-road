@@ -1,95 +1,213 @@
+<div align="center">
+
 # Paved road
 
-One reusable CI/CD template for every app we build or guide, at any client, on any hosting. Each app gets its own
-copy in the client's GitHub organisation, owned by the client; pick a provider, run two set-up scripts. Every change then follows the same route:
-**build → automatic checks → preview → approval → live → monitoring**, with rollback in seconds.
+**A safe route from code change to production, for any app, any stack, any cloud.**<br/>
+Checks, previews, approved releases, rollback in seconds, and guardrails for AI-written code.<br/>
+Each team owns its copy. No lock-in.
 
-- **Any stack:** the app ships as a container. CI detects Node, .NET or Python; anything else sets `CI_COMMAND`.
-- **Any provider:** the workflows call a small adapter. Included: Azure Container Apps, Google Cloud Run, and any
-  Linux VM with Docker (Hetzner, DigitalOcean, an Azure/AWS VM, on-premises). Adding one = one script
-  (`.github/deploy/README.md`).
-- **No lock-in:** everything runs in the client's GitHub and cloud accounts. Nothing calls back to Entelech.
+[![License: MIT](https://img.shields.io/github/license/entelechs/paved-road?color=1F3A9C)](LICENSE)
+[![Version](https://img.shields.io/github/v/tag/entelechs/paved-road?sort=semver&label=version&color=0590F5)](CHANGELOG.md)
+[![Template self-test](https://github.com/entelechs/paved-road/actions/workflows/template-selftest.yml/badge.svg)](https://github.com/entelechs/paved-road/actions/workflows/template-selftest.yml)
 
-## What runs when
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Course](docs/course/README.md) · [Docs](#documentation) · [Contributing](CONTRIBUTING.md)
 
-| When | Workflow | What |
+</div>
+
+---
+
+Every change takes the same road. Nothing reaches production without passing it, and anything that does can be
+undone in seconds.
+
+```mermaid
+flowchart LR
+  A[Change] --> B[Pull request]
+  B --> C{Automatic<br/>checks}
+  C -->|green| D[Preview<br/>behind sign-in]
+  D --> E{Human<br/>review}
+  E -->|approved| F[Main]
+  F --> G[Release<br/>by an approver]
+  G --> H[Blue/green<br/>switch]
+  H --> I[Live and<br/>monitored]
+  I -.->|one click| J[Rollback]
+```
+
+## Why
+
+Small teams ship web apps with the same risks as large ones, and fewer people to catch mistakes. AI assistants make
+the code faster to write and faster to get wrong. The paved road gives every app the safety a mature platform team
+would build, as plain GitHub Actions in the team's own accounts:
+
+- **Safe by default.** Thirteen layers of checks, from secrets in the history to images running as root. Nobody can
+  skip them by accident, and nobody can release their own code alone.
+- **Built for AI-written code.** Invented or brand-new packages are rejected, sensitive code needs a named reviewer,
+  and the same Claude Code rules apply on every laptop and in the repository.
+- **Undo in seconds.** The previous version keeps running after every release, and the database rules keep it able
+  to run.
+- **Yours.** The client's GitHub, the client's cloud, an MIT-licensed copy. Nothing calls back to us.
+
+## What you get
+
+| | |
+|---|---|
+| **Checks on every pull request**<br/>build and tests, image scan, secrets in the history, vulnerable and invented packages, unsafe database changes, OWASP patterns, workflow security, AI review by any model | **Previews**<br/>every pull request gets its own copy of the app, behind company sign-in, on test data, removed when the pull request closes |
+| **Approved, blue/green releases**<br/>approvers only, four eyes, the scanned image by digest, health-checked before it gets traffic, automatic rollback, an immutable `release-<n>` tag | **Running it**<br/>health checks, cloud alerts and budgets, incident and restore runbooks, a weekly drift check of the infrastructure |
+| **Evidence**<br/>a monthly report of releases, approvals, check results and incidents, built from GitHub's own records | **Any provider**<br/>Azure Container Apps, Google Cloud Run, or any Linux VM with Docker. Another provider is one adapter script |
+| **Template updates as pull requests**<br/>each copy records its template version; newer versions arrive as a pull request the team can review or ignore | **A course**<br/>eleven lessons with diagrams and exercises, one per version of the template |
+
+## Quick start
+
+You need the [GitHub CLI](https://cli.github.com), [Copier](https://copier.readthedocs.io) and the CLI of your cloud.
+
+```bash
+# 1. The client's own repository, from the latest template version, with the pull request rules applied
+NEW_REPO=acme/shop CLIENT_OWNER=@acme/dev REVIEWER=@alice RELEASE_APPROVERS=alice,bob ./infra/new-repo.sh
+
+# 2. The hosting, in the client's cloud account (or google-cloud-run/, vm-docker/)
+GH_REPO=acme/shop APP_NAME=shop ALERT_EMAIL=it@acme.example SET_GH_VARS=1 ./infra/azure-container-apps/setup.sh
+
+# 3. In the new repository: a Dockerfile and GET /health (see templates/), then the app's facts in AGENTS.md
+```
+
+Then open the first pull request: the checks run and a preview link appears. Merge, press **Release**, and set
+`PRODUCTION_URL` once real users arrive. The full checklist is in [`infra/README.md`](infra/README.md).
+
+**Which provider?** The cloud the client already uses: Microsoft 365 → Azure, Google Workspace → Cloud Run. A VM only
+when the client wants its own servers or a fixed low price, and has someone to patch it.
+
+## How it works
+
+The workflows never talk to a cloud directly. They call one script, `run.sh`, which loads the adapter for the
+provider in `DEPLOY_TARGET`. Switching cloud changes the adapter, not the workflows.
+
+```mermaid
+flowchart TB
+  subgraph GitHub [GitHub: the client's organisation]
+    W[Workflows<br/>ci · security · preview · release · rollback]
+    R[run.sh]
+    W --> R
+  end
+  R --> A1[azure-container-apps]
+  R --> A2[google-cloud-run]
+  R --> A3[vm-docker]
+  R -.-> A4[your adapter]
+  A1 & A2 & A3 -->|OIDC, no stored passwords| CLOUD[(The client's cloud)]
+```
+
+| When | Workflow | What it does |
 |---|---|---|
-| Every pull request | `ci.yml` | build, lint, tests; container image built, scanned (Trivy), started; `/health` must answer |
-| | `security.yml` | gitleaks (whole history), Trivy on lock files and Dockerfile, Semgrep (OWASP Top 10) |
-| | `ai-review.yml` | review by one or more models of any provider against `CLAUDE.md`, one combined comment |
-| | `preview.yml` | its own preview behind sign-in, test data only, link posted on the PR, deleted when the PR closes |
-| `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the PR branch; write access only; cannot merge or deploy |
-| Merge to main | nothing goes live | PR rules from `infra/github-settings.sh`: approvals, code owners, checks green |
-| Release (button) | `release.yml` | approvers only; checks again; new version starts beside the live one without traffic, is checked, then switched; automatic rollback if production then fails |
-| Rollback (button) | `rollback.yml` | traffic back to the previous version, which is still running |
-| Every 15 min | `monitor.yml` | `/health` on production; GitHub issue when it fails |
-| Weekly | `zap.yml`, Dependabot | passive OWASP ZAP scan; dependency updates as normal PRs |
+| Every pull request | `ci.yml` | build, lint, tests; the container image is built, scanned, started, and must answer `/health` |
+| | `security.yml` | secrets in the whole history, vulnerable dependencies, new packages exist and are 14+ days old, Semgrep, workflow security |
+| | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label |
+| | `ai-review.yml` | review by one or more models of any provider against `AGENTS.md`, one combined comment |
+| | `preview.yml` | its own preview behind sign-in, link on the pull request, removed when it closes |
+| `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the pull request branch; cannot merge or deploy |
+| Release button | `release.yml` | approvers only, four eyes, checks again, blue/green switch, automatic rollback, `release-<n>` tag |
+| Rollback button | `rollback.yml` | traffic back to the previous version, which is still running |
+| Every 15 minutes | `monitor.yml` | `/health` on production; an issue when it fails |
+| Weekly | `zap.yml`, `infra-drift.yml`, Dependabot | passive security scan; cloud compared with the infrastructure files; updates as pull requests |
+| Monthly | `report.yml` | the evidence report, as an issue |
+| Quarterly | `restore-drill.yml` | an issue: restore the data to a copy and time it |
 
-## Safety controls
+<details>
+<summary><b>All safety controls, layer by layer</b></summary>
+
+<br/>
 
 Layered so that no single mistake, person, compromised dependency or pull request can put something unsafe live.
 
-| Layer | Control |
+| Layer | Controls |
 |---|---|
-| **Code** | gitleaks over the whole history; Semgrep (OWASP Top 10); Trivy on every lock file, the Dockerfile and IaC; AI review against `CLAUDE.md` |
-| **Image** | scanned for fixable HIGH/CRITICAL CVEs *and* secrets in any layer; must not run as root; must start and answer `/health`; SBOM (CycloneDX) on every PR and every release (kept 400 days) |
-| **Pipeline itself** | every third-party action pinned to a commit hash (a check fails on any tag); actionlint + zizmor on every PR (injection, permissions, credential leaks); no `${{ }}` inside shell scripts; checkouts without stored credentials; read-only token by default; workflows can never approve PRs |
-| **Pull requests** | the PR's code never runs next to a credential: its image is built without any, and deploy scripts come from the base branch; no previews for forks or Dependabot |
-| **Credentials** | OIDC to the cloud, no stored cloud passwords; separate identities for preview and production, each trusted only for its GitHub environment; outbound network traffic of credentialed jobs watched by harden-runner (`EGRESS_POLICY=block` + `EGRESS_ALLOWED` once known) |
-| **Review** | code-owner approval for the pipeline, hosting and sensitive code; approvals dropped on new commits; last push approved by someone else; threads resolved; optional signed commits (`SIGNED_COMMITS=true`) |
-| **Release** | approvers only; four eyes: the releaser wrote none of the changes going out (`FOUR_EYES=false` only for one-person teams); all checks again; the scanned image is deployed **by digest**; started beside the live version and checked before it gets traffic; production and security headers checked after (`REQUIRE_SECURITY_HEADERS=true` to block); automatic rollback; optional provenance attestation (`ATTESTATIONS=true`) |
-| **Audit** | every release gets an immutable tag `release-<n>` (who, why, image digest, changes since, run link); tag ruleset forbids moving or deleting it |
-| **After live** | health check every 15 minutes with an issue on failure; weekly passive ZAP scan; weekly CVE re-scan of dependencies; Dependabot for actions (hash pins), base images and packages |
-| **Previews** | behind sign-in, and a check fails the PR if a preview is reachable without it; test data only; deleted on close |
+| **Code** | gitleaks over the whole history; Semgrep (OWASP Top 10); Trivy on every lock file, the Dockerfile and infrastructure files; AI review against `AGENTS.md` |
+| **AI-written code** | Claude Code rules on every laptop (`templates/claude/`, via Intune) and in the repository (`.claude/settings.json`); new packages must exist and be older than `MIN_AGE_DAYS`; sensitive paths need the security reviewer; the pull request template asks which parts AI wrote |
+| **Database** | migrations may only add; drop, rename, type changes and `NOT NULL` need the `db-contract` label, so a rollback never meets a database it cannot use |
+| **Image** | fixable high and critical vulnerabilities and secrets in any layer fail the build; must not run as root; must start and answer `/health`; SBOM on every pull request and release |
+| **Pipeline itself** | every action pinned to a commit hash; actionlint and zizmor on every pull request; no `${{ }}` inside shell scripts; checkouts without stored credentials; read-only token by default; workflows can never approve pull requests |
+| **Pull requests** | the pull request's code never runs next to a credential; deploy scripts come from the base branch; no previews for forks or Dependabot |
+| **Credentials** | OIDC to the cloud; separate identities for preview and production, each trusted only for its GitHub environment; outbound traffic of credentialed jobs watched by harden-runner |
+| **Review** | code-owner approval for the pipeline, hosting and sensitive code; approvals reset on new commits; the last push approved by someone else; threads resolved; optional signed commits |
+| **Release** | approvers only; four eyes; checks again; the scanned image by digest; started beside the live version and checked before traffic; security headers checked; automatic rollback; optional provenance attestation |
+| **Audit** | an immutable `release-<n>` tag per release (who, why, image, changes since, run link); a monthly evidence report |
+| **After live** | health check every 15 minutes; cloud alerts on errors and restarts; budgets; weekly ZAP scan, CVE re-scan and drift check; Dependabot with a one-week cooldown |
+| **Infrastructure** | Azure resources described in Bicep; `apply.sh` with what-if; manual changes reported weekly |
+| **Recovery** | runbooks for incidents, alerts, backups and database changes; a quarterly restore drill |
 
-Not covered by the pipeline, and still needed for a serious launch: a third-party pentest, the provider's own alerting
-and log retention, backups and a restore drill for the app's data, and a written incident procedure.
+Pull request rules (`infra/github-settings.sh`): `REVIEWERS` human approvals (default 1, the author never counts),
+code owners required, all checks green on an up-to-date branch, squash merges only, `main` cannot be force-pushed
+or deleted, `production` deploys from `main` only. Rulesets on private repositories need GitHub Team or higher.
+
+</details>
 
 ## Who owns the code
 
-The client does. Every app gets its own repository in the **client's** GitHub organisation, made as an independent
-copy of this template: no fork link, no submodule, no action or script fetched from this repository at run time. The
-MIT license (`LICENSE`) lets the client keep, change and hand over their copy without asking anyone, also after we
-stop working together. We work in their repository as guests, with the rights they give us.
+**The client does.** Every app gets an independent copy in the client's own GitHub organisation: no fork link, no
+submodule, nothing fetched from this repository at run time. The MIT license lets them keep, change and hand over
+their copy without asking anyone, also after we stop working together.
 
-Improvements to the template do not flow into client copies by themselves. When one matters for a client, we offer it
-as a normal pull request in their repository, which they review and merge like any other change.
+This template is public, so the client's IT, an auditor or another supplier can read exactly what runs in the
+pipeline before agreeing to it. The client's copy is private by default.
 
-## Using it for a new app
+Improvements never arrive by themselves. Each copy records its template version in `.copier-answers.yml`; when a newer
+version matters, `./infra/update-from-template.sh` opens a pull request with only the changes and their changelog.
 
-1. New app: `NEW_REPO=<client-org>/<app> REVIEWERS=1 RELEASE_APPROVERS=<logins> ./infra/new-repo.sh` creates the
-   client's own repository from this template and applies the PR rules (step 2). Existing app: copy everything
-   except this README into its repository and run step 2. Either way, add a `Dockerfile` and `GET /health`
-   (`templates/`), the app's own rules at the top of `CLAUDE.md`, and real logins in `.github/CODEOWNERS`.
-2. `GH_REPO=<org>/<repo> REVIEWERS=1 RELEASE_APPROVERS=<logins> ./infra/github-settings.sh`: PR rules, the
-   environments `preview` and `production`, security alerts. Run it again whenever the settings change.
-3. Pick the provider and run its set-up (`infra/<target>/`). It creates the resources in the client's account and
-   prints (or with `SET_GH_VARS=1` sets) the variables per environment, including `DEPLOY_TARGET`.
-4. Optional: `AI_REVIEW_MODELS` and its key for AI review (`.github/ai-review/README.md`).
-5. First PR → preview link → merge → Release. Once real users are on it, set `PRODUCTION_URL` (monitoring and ZAP
-   start) and add the provider's own uptime alert.
+## Learn it
 
-Choosing a provider: use the cloud the client already runs on (Microsoft 365 → Azure, Google Workspace → Cloud Run).
-A VM only when the client wants its own servers or a fixed low price, and has someone to patch it.
+The [course](docs/course/README.md) explains every part with diagrams and exercises. Each lesson is a version tag, so
+you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson added (`git diff v0.4.0 v0.5.0`).
 
-## PR rules (`infra/github-settings.sh`)
+| Basics | Guardrails | Running it |
+|---|---|---|
+| [1. Branches and pull requests](docs/course/01-branches.md) | [6. AI guardrails](docs/course/06-ai-guardrails.md) | [8. Production](docs/course/08-production.md) |
+| [2. Checks](docs/course/02-checks.md) | [7. Template updates](docs/course/07-template-updates.md) | [9. Database changes](docs/course/09-database-changes.md) |
+| [3. Previews](docs/course/03-previews.md) | | [10. Infrastructure as code](docs/course/10-infrastructure-as-code.md) |
+| [4. Releases and rollback](docs/course/04-releases-and-rollback.md) | | [11. Evidence](docs/course/11-evidence.md) |
+| [5. Security](docs/course/05-security.md) | | |
 
-| Rule | Setting |
+## Documentation
+
+| For | Read |
 |---|---|
-| Human approvals | `REVIEWERS` (default 1); the author never counts; no bot or workflow can approve |
-| Code owners | required; the pipeline, hosting and sensitive code need the reviewer named in `CODEOWNERS` |
-| After new commits | approval dropped; the last push must be approved by someone else |
-| Review threads | all resolved |
-| Checks | build/tests, image scan, gitleaks, dependencies, Semgrep, on an up-to-date branch |
-| Merging | squash only, linear history, main cannot be force-pushed or deleted, branches deleted after merge |
-| Production | environment `production` from main only; Release/Rollback only by `RELEASE_APPROVERS` |
+| A team working in a copy | [`docs/pipeline.md`](docs/pipeline.md): how a change goes live, checks, release, rollback, settings |
+| AI agents and the AI review | [`AGENTS.md`](AGENTS.md); [`CLAUDE.md`](CLAUDE.md) imports it |
+| Setting up an app | [`infra/README.md`](infra/README.md): which script, when, by whom |
+| When something is wrong | [`docs/runbooks/`](docs/runbooks/README.md): incidents, alerts, restores, database changes |
+| Adding a cloud provider | [`.github/deploy/README.md`](.github/deploy/README.md): the eleven-command adapter contract |
+| AI review with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, self-hosted |
+| Laptop policy for Claude Code | [`templates/claude/README.md`](templates/claude/README.md) |
+| The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node) |
 
-Rulesets on private repositories need GitHub Team (or higher).
+<details>
+<summary><b>Repository map</b></summary>
+
+```text
+.github/
+  workflows/          the pipeline: ci, security, db-guard, ai-review, preview, release, rollback, monitor, ...
+  deploy/             run.sh and one adapter per provider
+  guardrails/         new-package and database checks, with tests
+  report/             the monthly evidence report, with tests
+  ai-review/          multi-model review
+  rulesets/           pull request and release-tag rules, applied by infra/github-settings.sh
+infra/                set-up scripts; Azure as Bicep with apply.sh
+templates/            Dockerfiles, the /health contract, Claude Code laptop policy
+docs/
+  pipeline.md         the guide for teams working in a copy
+  runbooks/           incident, alerts, backup and restore, database changes
+  course/             eleven lessons (template repository only)
+examples/hello-node/  the smallest app on the road; the template's own CI runs it (template repository only)
+AGENTS.md             rules for people and AI agents; CLAUDE.md imports it
+copier.yml            how copies are made and updated (template repository only)
+```
+
+</details>
 
 ## Status
 
-- Workflows, adapters and set-up scripts are syntax-checked; no expressions in shell scripts; all actions hash-pinned. The VM adapter ran a full cycle against stubs (stage,
-  check, switch, cleanup, rollback, failed candidate, preview up/down).
-- **Not yet run on a real cloud.** Before the first client: one test repository per provider through the checklist in
-  `.github/deploy/README.md`. The Azure and Cloud Run IAP steps are the most likely to need a fix, and the first run
-  of zizmor/actionlint on GitHub may flag details the local checks could not (those tools could not run here).
+| | |
+|---|---|
+| ✅ **Tested** | unit tests for every script; the package check against the real npm, PyPI and NuGet registries; a Copier copy and update end to end; both Bicep files build and lint; the example app through the full CI on every template pull request; the VM adapter through a full stubbed cycle |
+| ⏳ **Not yet run on a real cloud** | before the first production client: one test repository per provider through the checklist in [`.github/deploy/README.md`](.github/deploy/README.md). The Azure Bicep deployment and the Cloud Run sign-in steps are the most likely to need a fix |
+
+## Contributing, security and license
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as described
+in [SECURITY.md](SECURITY.md). Released under the [MIT license](LICENSE) by [Entelech](https://entelech.ai).

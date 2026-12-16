@@ -1,0 +1,82 @@
+# Weekly: does Azure still match the .bicep files and settings.env? Anything changed by hand in the portal, or a merged
+# change nobody applied yet, shows up here and opens (or updates) an issue. Changes nothing in Azure.
+# Each part logs in with the identity that already owns it, so this needs no extra rights.
+name: Infrastructure drift
+
+on:
+  schedule:
+    - cron: '0 5 * * 1' # Monday 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Drift · ${{ matrix.part }}
+    if: vars.DEPLOY_TARGET == 'azure-container-apps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [preview, production]
+    environment: ${{ matrix.part }}
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: ${{ vars.EGRESS_POLICY || 'audit' }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Is the infrastructure described yet?
+        id: has
+        run: |
+          if [ -f infra/azure-container-apps/settings.env ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "No infra/azure-container-apps/settings.env yet: commit the one setup.sh wrote. Nothing to compare."; fi
+      - if: steps.has.outputs.ok == 'true'
+        uses: ./.github/actions/provider-login
+        with:
+          target: ${{ vars.DEPLOY_TARGET }}
+          vars: ${{ toJSON(vars) }}
+      - name: Compare Azure with the files
+        id: whatif
+        if: steps.has.outputs.ok == 'true'
+        env:
+          WHAT_IF: '1'
+          ONLY: ${{ matrix.part == 'production' && 'prod' || 'preview' }}
+          PREVIEW_GH_PRINCIPAL_ID: ${{ vars.PREVIEW_GH_PRINCIPAL_ID }}
+          PREVIEW_PULL_PRINCIPAL_ID: ${{ vars.PREVIEW_PULL_PRINCIPAL_ID }}
+          PART: ${{ matrix.part }}
+        run: |
+          set +e
+          ./infra/azure-container-apps/apply.sh > drift.txt
+          code=$?
+          cat drift.txt
+          { echo "## Infrastructure drift · $PART"; echo; echo '```'; cat drift.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" = 3 ] && echo "::error::Azure differs from the files. See the summary and docs/course/10-infrastructure-as-code.md."
+          exit "$code"
+      - name: Open or update the drift issue
+        if: failure() && steps.whatif.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PART: ${{ matrix.part }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Infrastructure drift: $PART"
+          fence='```'
+          body="Azure differs from the files in infra/azure-container-apps/.
+
+          $fence
+          $(cat drift.txt 2>/dev/null)
+          $fence
+
+          Either bring the change into the files through a pull request, or undo it with ./apply.sh (as Owner). Run: $RUN_URL"
+          n=$(gh issue list -R "$REPO" --label drift --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" -R "$REPO" --body "$body"
+          else gh issue create -R "$REPO" --label drift --title "$title" --body "$body"; fi

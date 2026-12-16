@@ -1,0 +1,24 @@
+# Who must approve changes. The ruleset requires a code owner's approval, so for every path below one of the listed
+# people must approve; the last matching line wins. Filled in from the answers to Copier (.copier-answers.yml); a
+# placeholder like @REVIEWER that is still here blocks every merge, so replace it before the ruleset is on.
+
+# Everything: someone from the client's team (or the reviewer)
+*                     {{ client_owner }} {{ reviewer }}
+
+# The road itself and the hosting: the reviewer must approve, so nobody switches a check off by accident
+/.github/             {{ reviewer }}
+/infra/               {{ reviewer }}
+/Dockerfile           {{ reviewer }}
+/AGENTS.md            {{ reviewer }}
+/CLAUDE.md            {{ reviewer }}
+/.claude/             {{ reviewer }}
+
+# Sensitive code: login, permissions, money, personal data. Whoever else approves, the security reviewer must too.
+# These common folder names catch most layouts; add the app's own paths. In a small team the security reviewer may be
+# the same person as the reviewer, but never the usual author of this code.
+**/auth/              {{ security_reviewer }}
+**/login/             {{ security_reviewer }}
+**/permissions/       {{ security_reviewer }}
+**/payments/          {{ security_reviewer }}
+**/billing/           {{ security_reviewer }}
+**/personal-data/     {{ security_reviewer }}

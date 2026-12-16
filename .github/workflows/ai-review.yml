@@ -92,7 +92,7 @@ jobs:
       - name: Review
         env:
           MODEL: ${{ matrix.model }}
-          STANDARDS: pr/${{ vars.AI_REVIEW_STANDARDS || 'CLAUDE.md' }}
+          STANDARDS: pr/${{ vars.AI_REVIEW_STANDARDS || 'AGENTS.md' }}
           MAX_CHARS: ${{ vars.AI_REVIEW_MAX_CHARS || '120000' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
