@@ -8,7 +8,7 @@ until the required ones are green.
 ```mermaid
 flowchart LR
   PR([Pull request]) --> CI[Build · lint · tests]
-  PR --> IMG[Container image<br/>build and scan]
+  PR --> IMG[What goes live<br/>build and scan]
   PR --> SEC[Secrets<br/>gitleaks]
   PR --> DEP[Known vulnerabilities<br/>Trivy]
   PR --> SG[Code patterns<br/>Semgrep]
@@ -22,7 +22,7 @@ flowchart LR
 | Check | Catches | When it is red |
 |---|---|---|
 | Build · lint · tests | code that does not build, style errors, broken behaviour | read the failing test; fix the code, or the test if the behaviour was meant to change |
-| Container image | an image that does not start, runs as root, answers no `/health`, or has fixable HIGH/CRITICAL CVEs or secrets in a layer | update the base image or package; never add `USER root` |
+| What goes live | containers: an image that does not start, runs as root, answers no `/health`, or has fixable HIGH/CRITICAL CVEs or secrets in a layer. Sites: a build that fails or puts a secret in the files | update the base image or package; never add `USER root`; keep keys out of the site build |
 | gitleaks | a password, key or token anywhere in the history | rotate the secret first (it is leaked), then remove it; rewriting history is not enough |
 | Trivy | dependencies with known vulnerabilities, Dockerfile mistakes | upgrade to the fixed version Trivy names |
 | Semgrep | injection, unsafe deserialisation, weak crypto, and more (OWASP Top 10) | fix the pattern; only new findings fail a pull request |

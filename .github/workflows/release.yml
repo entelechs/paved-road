@@ -89,6 +89,7 @@ jobs:
       VARS_JSON: ${{ toJSON(vars) }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      PROTECTION_BYPASS_SECRET: ${{ secrets.PROTECTION_BYPASS_SECRET }}
       TRIVY_VERSION: 0.77.0
     steps:
       - name: Watch outbound network traffic of this job (it holds production credentials)
@@ -105,9 +106,28 @@ jobs:
           target: ${{ vars.DEPLOY_TARGET }}
           vars: ${{ toJSON(vars) }}
 
-      - name: Build the image
-        run: docker build --build-arg "APP_VERSION=$VERSION" -t app:local "$APP_DIR"
+      - name: What this target deploys (container image or site)
+        id: kind
+        run: |
+          echo "kind=$(.github/deploy/kind.sh)" >> "$GITHUB_OUTPUT"
+          echo "health=$(.github/deploy/kind.sh health-path)" >> "$GITHUB_OUTPUT"
+      - if: steps.kind.outputs.kind == 'site'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ vars.NODE_VERSION || '22' }}
+      - name: Build what goes live
+        env:
+          SITE_DIR: ${{ vars.SITE_DIR }}
+          SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
+        run: OUT=build .github/deploy/build.sh
+      - name: Scan the site files for secrets, and record the bill of materials
+        if: steps.kind.outputs.kind == 'site'
+        run: |
+          trivy() { docker run --rm -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" "$@"; }
+          trivy fs --scanners secret --exit-code 1 --no-progress /out/build/site
+          trivy fs --format cyclonedx --output "/out/sbom-$VERSION.cdx.json" --no-progress "/out/$APP_DIR"
       - name: Scan exactly this image again, and record its bill of materials
+        if: steps.kind.outputs.kind == 'container'
         run: |
           trivy() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" "$@"; }
           trivy image --scanners vuln,secret --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress app:local
@@ -147,6 +167,7 @@ jobs:
       - name: Switch traffic to the new version
         id: promote
         env:
+          IMAGE: ${{ steps.push.outputs.image }}
           CANDIDATE: ${{ steps.stage.outputs.candidate }}
           LIVE: ${{ steps.stage.outputs.live }}
         run: .github/deploy/run.sh promote
@@ -158,9 +179,10 @@ jobs:
         id: smoke
         env:
           URL: ${{ steps.url.outputs.url }}
+          HEALTH_PATH: ${{ steps.kind.outputs.health }}
         run: |
           for i in 1 2 3 4 5 6; do
-            body=$(curl -s --max-time 10 "$URL/health" || true)
+            body=$(curl -s -L --max-time 10 "$URL$HEALTH_PATH" || true)
             grep -q -- "$VERSION" <<<"$body" && { echo "healthy: $body"; exit 0; }
             echo "attempt $i: ${body:-no answer}"; sleep 10
           done

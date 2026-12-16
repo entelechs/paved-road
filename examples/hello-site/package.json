@@ -1,0 +1,11 @@
+{
+  "name": "hello-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The smallest website on the paved road: static files for Vercel or Cloudflare Pages",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "license": "MIT"
+}

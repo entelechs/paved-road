@@ -26,6 +26,11 @@ jobs:
           (cd .github/ai-review && npm ci --silent && node --test)
       - name: The example app uses the Dockerfile template unchanged
         run: diff <(tail -n +4 templates/Dockerfile.node) <(tail -n +2 examples/hello-node/Dockerfile)
+      - name: A site builds the way a platform target builds it, and both site adapters pass a full cycle
+        run: |
+          DEPLOY_TARGET=vercel APP_DIR=examples/hello-site VERSION="${GITHUB_SHA::7}" OUT=/tmp/site .github/deploy/build.sh
+          grep -q "${GITHUB_SHA::7}" /tmp/site/site/version.json && test -f /tmp/site/site/index.html
+          .github/deploy/test/site-adapters.sh
       - name: Shell syntax of every script
         run: |
           git ls-files '*.sh' | while read -r f; do bash -n "$f" && echo "ok  $f"; done

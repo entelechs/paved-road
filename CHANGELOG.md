@@ -4,6 +4,18 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.10.0: websites on Vercel and Cloudflare Pages
+- New targets `vercel` and `cloudflare-pages` for static websites. The road keeps the checks, reviews, four-eyes
+  release, release tags and evidence; the platform does the hosting, previews and rollback. Exactly the files that
+  passed the checks are deployed: nothing is rebuilt on the platform.
+- `.github/deploy/build.sh` builds a container image or a site, in the job without credentials; each adapter's `kind`
+  file says which. Sites get `version.json`, which the checks read instead of `/health`.
+- The required check *Container image · build and scan* is now **What goes live · build and scan** (it builds and
+  scans a site for site targets). Copies made before v0.10.0: run `infra/github-settings.sh` again after updating.
+- New secret `PROTECTION_BYPASS_SECRET`, so the checks can reach protected previews.
+- Set-up checklists `infra/vercel/` and `infra/cloudflare-pages/`, `examples/hello-site`, a stubbed full-cycle test
+  of both adapters (`.github/deploy/test/site-adapters.sh`), and course lesson 12.
+
 ## v0.9.1: fixes from the code review
 - Database guard: rollback methods and sections (EF Core `Down()`, Alembic `downgrade()`, Rails `def down`, goose and
   dbmate down sections) are no longer read as contract steps; `DROP NOT NULL` passes as an expand step.

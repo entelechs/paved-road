@@ -28,7 +28,8 @@ them. The AI review on every pull request checks changes against this file. Keep
 - Every bug fix comes with a test that fails without the fix. Run the tests before you say something works.
 - New packages only when needed. Check that the name is real and the package is maintained: the pipeline rejects
   packages that do not exist or are less than 14 days old.
-- `GET /health` stays public, fast and free of secrets, and returns the version (`APP_VERSION`).
+- `GET /health` stays public, fast and free of secrets, and returns the version (`APP_VERSION`). Static websites
+  have no `/health`: the pipeline writes `/version.json` instead.
 - Database changes must work with the previous version of the code too: add first, remove later
   (`docs/runbooks/database-changes.md`). Dropping or renaming needs the `db-contract` label and a human.
 

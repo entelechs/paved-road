@@ -2,9 +2,9 @@
 #
 # Inputs from the workflow (environment variables):
 #   VARS_JSON   all GitHub variables of the repository and the job's environment, as JSON (never secrets)
-#   VERSION     short commit id; the app must return it on GET /health
+#   VERSION     short commit id; the app returns it on GET /health (sites: /version.json, written by build.sh)
 #   PR          pull request number (preview commands)
-#   IMAGE       image reference from `push` (preview_up, stage)
+#   IMAGE       what `push` returned (preview_up, stage): an image reference, or for sites the folder to deploy
 #   CANDIDATE, LIVE, TARGET   revision/version names from earlier steps (promote, discard, rollback, cleanup)
 #   secrets     only the ones a workflow passes by name (see the workflows); empty when unused
 
@@ -28,15 +28,20 @@ APP=$(var APP_NAME app)          # lowercase letters, digits and dashes; used in
 PORT=$(var APP_PORT 8080)
 PREVIEW_NAME="$APP-pr-${PR:-0}"
 
-# wait_health URL [tries]: until GET URL/health contains $VERSION
+# The path that reports the version: /health for containers, /version.json for sites (build.sh writes it).
+# An adapter may set HEALTH_CURL_ARGS, e.g. a header that lets checks past preview protection.
+HEALTH_PATH=$(DEPLOY_TARGET=$(var DEPLOY_TARGET) "$(dirname "${BASH_SOURCE[0]}")/kind.sh" health-path)
+HEALTH_CURL_ARGS=()
+
+# wait_health URL [tries]: until GET URL$HEALTH_PATH contains $VERSION
 wait_health() {
   local url=$1 tries=${2:-24} body i
   for i in $(seq 1 "$tries"); do
-    body=$(curl -s --max-time 10 "$url/health" || true)
+    body=$(curl -s -L --max-time 10 ${HEALTH_CURL_ARGS[@]+"${HEALTH_CURL_ARGS[@]}"} "$url$HEALTH_PATH" || true)
     if grep -q -- "$VERSION" <<<"$body"; then log "healthy: $body"; return 0; fi
-    log "attempt $i: ${body:-no answer}"; sleep 10
+    log "attempt $i: ${body:0:200}"; sleep 10
   done
-  die "$url/health did not report version $VERSION."
+  die "$url$HEALTH_PATH did not report version $VERSION."
 }
 
 # by_digest IMAGE_TAG: the pushed image as repo@sha256:…, so exactly the scanned bytes are deployed, even if someone

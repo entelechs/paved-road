@@ -34,7 +34,7 @@ Ask `@claude` in a pull request comment for a fix or an explanation; it pushes t
 | Check | Fails when |
 |---|---|
 | Build · lint · tests | the app does not build, a linter or type check complains, or a test fails |
-| Container image | the image has a fixable high or critical vulnerability, contains a secret, runs as root, or does not answer `/health` |
+| What goes live | containers: the image has a fixable high or critical vulnerability, contains a secret, runs as root, or does not answer `/health`. Sites: the build fails, or a secret ends up in the files |
 | No secrets in the code | a password, key or token is anywhere in the history |
 | Known vulnerabilities | a dependency has a known high or critical vulnerability |
 | New dependencies | an added package does not exist or is less than 14 days old |
@@ -42,6 +42,10 @@ Ask `@claude` in a pull request comment for a fix or an explanation; it pushes t
 | Code patterns | Semgrep finds a known insecure pattern (OWASP Top 10) |
 | Workflow security | a change to the pipeline is unsafe or uses an unpinned action |
 | AI review | advisory: one comment with findings; a person decides |
+
+A website on Vercel or Cloudflare Pages follows the same route: the preview is a platform preview behind its sign-in,
+the release is a platform deployment checked before it gets the domain, and rollback uses the platform's own history.
+The pipeline checks `/version.json` instead of `/health`.
 
 ## Releasing and rolling back
 

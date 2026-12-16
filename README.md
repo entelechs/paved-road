@@ -56,9 +56,9 @@ would build, as plain GitHub Actions in the team's own accounts:
 | **Rollback in seconds** | The previous version keeps running, so one click puts it back. |
 | **Running it** | Health checks, cloud alerts, budgets, runbooks and a weekly infrastructure drift check. |
 | **Evidence** | A monthly report of releases, approvals, checks and incidents, from GitHub's own records. |
-| **Any provider** | Azure Container Apps, Google Cloud Run or any Linux VM with Docker. More via one adapter script. |
+| **Any provider** | Apps on Azure Container Apps, Google Cloud Run or a Linux VM with Docker; websites on Vercel or Cloudflare Pages. More via one adapter script. |
 | **Updates as pull requests** | Each copy knows its template version. Newer versions arrive as a pull request, never by themselves. |
-| **A course** | Eleven lessons with diagrams and exercises, one per version of the template. |
+| **A course** | Twelve lessons with diagrams and exercises, one per version of the template. |
 
 ## Quick start
 
@@ -68,17 +68,38 @@ You need the [GitHub CLI](https://cli.github.com), [Copier](https://copier.readt
 # 1. The client's own repository, from the latest template version, with the pull request rules applied
 NEW_REPO=acme/shop CLIENT_OWNER=@acme/dev REVIEWER=@alice RELEASE_APPROVERS=alice,bob ./infra/new-repo.sh
 
-# 2. The hosting, in the client's cloud account (or google-cloud-run/, vm-docker/)
+# 2. The hosting, in the client's account (or google-cloud-run/, vm-docker/; websites: infra/vercel/, infra/cloudflare-pages/)
 GH_REPO=acme/shop APP_NAME=shop ALERT_EMAIL=it@acme.example SET_GH_VARS=1 ./infra/azure-container-apps/setup.sh
 
-# 3. In the new repository: a Dockerfile and GET /health (see templates/), then the app's facts in AGENTS.md
+# 3. In the new repository: a Dockerfile and GET /health (see templates/), then the app's facts in AGENTS.md.
+#    A static website needs neither: the pipeline builds it and adds version.json.
 ```
 
 Then open the first pull request: the checks run and a preview link appears. Merge, press **Release**, and set
 `PRODUCTION_URL` once real users arrive. The full checklist is in [`infra/README.md`](infra/README.md).
 
-**Which provider?** The cloud the client already uses: Microsoft 365 → Azure, Google Workspace → Cloud Run. A VM only
-when the client wants its own servers or a fixed low price, and has someone to patch it.
+### Which hosting?
+
+```mermaid
+flowchart TD
+  Q{Does it have a server,<br/>a database or sign-in?}
+  Q -->|no: a website| S{Domain already<br/>on Cloudflare?}
+  S -->|yes| CF[cloudflare-pages]
+  S -->|no| V[vercel]
+  Q -->|yes: an app| C{Which cloud does<br/>the client use?}
+  C -->|Microsoft 365| AZ[azure-container-apps]
+  C -->|Google Workspace| GC[google-cloud-run]
+  C -->|own servers or<br/>a fixed low price| VM[vm-docker]
+```
+
+| What it is | Target | Why |
+|---|---|---|
+| A website: marketing, documentation, a landing page, a static export | `vercel` or `cloudflare-pages` | the platform already gives fast hosting, previews and instant rollback. The road adds what it lacks: reviews, four eyes, scans, AI guardrails, release tags, evidence |
+| An app with a server, data or sign-in | `azure-container-apps` or `google-cloud-run` | the client's own cloud, data stays in their tenant, blue/green by the road |
+| An app on the client's own servers | `vm-docker` | when they want their own machines or a fixed price, and someone patches them |
+
+For a website the road does less of the hosting and all of the protecting. That is the point: a site built with AI
+help should not reach the client's domain without the same review and checks as an app.
 
 ## How it works
 
@@ -95,13 +116,15 @@ flowchart TB
   R --> A1[azure-container-apps]
   R --> A2[google-cloud-run]
   R --> A3[vm-docker]
+  R --> A5[vercel · cloudflare-pages]
   R -.-> A4[your adapter]
   A1 & A2 & A3 -->|OIDC, no stored passwords| CLOUD[(The client's cloud)]
+  A5 -->|static files, exactly as checked| PLAT[(The client's platform account)]
 ```
 
 | When | Workflow | What it does |
 |---|---|---|
-| Every pull request | `ci.yml` | build, lint, tests; the container image is built, scanned, started, and must answer `/health` |
+| Every pull request | `ci.yml` | build, lint, tests; the container image is built, scanned, started and must answer `/health` (websites: built and scanned for secrets) |
 | | `security.yml` | secrets in the whole history, vulnerable dependencies, new packages exist and are 14+ days old, Semgrep, workflow security |
 | | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label |
 | | `ai-review.yml` | review by one or more models of any provider against `AGENTS.md`, one combined comment |
@@ -157,7 +180,7 @@ version matters, `./infra/update-from-template.sh` opens a pull request with onl
 
 ## Learn it
 
-The [course](docs/course/README.md) explains every part with diagrams and exercises. Each lesson is a version tag, so
+The [course](docs/course/README.md) explains every part with diagrams and exercises in twelve lessons. Each lesson is a version tag, so
 you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson added (`git diff v0.4.0 v0.5.0`).
 
 | Basics | Guardrails | Running it |
@@ -166,7 +189,7 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 | [2. Checks](docs/course/02-checks.md) | [7. Template updates](docs/course/07-template-updates.md) | [9. Database changes](docs/course/09-database-changes.md) |
 | [3. Previews](docs/course/03-previews.md) | | [10. Infrastructure as code](docs/course/10-infrastructure-as-code.md) |
 | [4. Releases and rollback](docs/course/04-releases-and-rollback.md) | | [11. Evidence](docs/course/11-evidence.md) |
-| [5. Security](docs/course/05-security.md) | | |
+| [5. Security](docs/course/05-security.md) | | [12. Websites on a platform](docs/course/12-websites.md) |
 
 ## Documentation
 
@@ -176,10 +199,11 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 | AI agents and the AI review | [`AGENTS.md`](AGENTS.md); [`CLAUDE.md`](CLAUDE.md) imports it |
 | Setting up an app | [`infra/README.md`](infra/README.md): which script, when, by whom |
 | When something is wrong | [`docs/runbooks/`](docs/runbooks/README.md): incidents, alerts, restores, database changes |
+| Hosting a website | [`infra/vercel/`](infra/vercel/README.md), [`infra/cloudflare-pages/`](infra/cloudflare-pages/README.md): checklists, about 10 minutes |
 | Adding a cloud provider | [`.github/deploy/README.md`](.github/deploy/README.md): the eleven-command adapter contract |
 | AI review with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, self-hosted |
 | Laptop policy for Claude Code | [`templates/claude/README.md`](templates/claude/README.md) |
-| The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node) |
+| The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node), [`examples/hello-site`](examples/hello-site) |
 
 <details>
 <summary><b>Repository map</b></summary>
@@ -187,7 +211,7 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 ```text
 .github/
   workflows/          the pipeline: ci, security, db-guard, ai-review, preview, release, rollback, monitor, ...
-  deploy/             run.sh and one adapter per provider
+  deploy/             run.sh, build.sh, and one adapter per provider (containers and sites)
   guardrails/         new-package and database checks, with tests
   report/             the monthly evidence report, with tests
   ai-review/          multi-model review
@@ -197,8 +221,9 @@ templates/            Dockerfiles, the /health contract, Claude Code laptop poli
 docs/
   pipeline.md         the guide for teams working in a copy
   runbooks/           incident, alerts, backup and restore, database changes
-  course/             eleven lessons (template repository only)
-examples/hello-node/  the smallest app on the road; the template's own CI runs it (template repository only)
+  course/             twelve lessons (template repository only)
+examples/             hello-node (the smallest app) and hello-site (the smallest website); tested by the template
+                      itself (template repository only)
 AGENTS.md             rules for people and AI agents; CLAUDE.md imports it
 copier.yml            how copies are made and updated (template repository only)
 ```

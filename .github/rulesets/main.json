@@ -43,7 +43,7 @@
             "context": "Build · lint · tests"
           },
           {
-            "context": "Container image · build and scan"
+            "context": "What goes live · build and scan"
           },
           {
             "context": "No secrets in the code (gitleaks)"
