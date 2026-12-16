@@ -10,6 +10,9 @@ copy in the client's GitHub organisation, owned by the client; pick a provider, 
   (`.github/deploy/README.md`).
 - **No lock-in:** everything runs in the client's GitHub and cloud accounts. Nothing calls back to Entelech.
 
+New to this? The course in [`docs/course/`](docs/course/README.md) explains every step, with diagrams and exercises;
+each lesson matches a version tag of this template.
+
 ## What runs when
 
 | When | Workflow | What |
