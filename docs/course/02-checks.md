@@ -27,7 +27,7 @@ flowchart LR
 | Trivy | dependencies with known vulnerabilities, Dockerfile mistakes | upgrade to the fixed version Trivy names |
 | Semgrep | injection, unsafe deserialisation, weak crypto, and more (OWASP Top 10) | fix the pattern; only new findings fail a pull request |
 | actionlint · zizmor · pin check | mistakes and injection risks in the workflows themselves, unpinned actions | follow the message; pin actions to a commit hash |
-| AI review | logic and design problems, breaks of `CLAUDE.md` | advisory: a human decides |
+| AI review | logic and design problems, breaks of `AGENTS.md` | advisory: a human decides |
 
 ## Why so many, and why the AI review does not block
 

@@ -63,6 +63,6 @@ Versions are git tags on the template (`v0.5.0`). Copier uses the newest by defa
 
 1. Make a practice copy at an older version: `TEMPLATE_REF=v0.4.0 NEW_REPO=<you>/practice ./infra/new-repo.sh`. Open
    `.copier-answers.yml`.
-2. In the copy, change a line in `CLAUDE.md`. Then run `./infra/update-from-template.sh`. What does the pull request
+2. In the copy, change a line in `AGENTS.md`. Then run `./infra/update-from-template.sh`. What does the pull request
    contain, and did your line survive?
 3. Read `copier.yml`. Which files never reach a client copy, and why?

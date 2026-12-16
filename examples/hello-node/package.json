@@ -1,0 +1,13 @@
+{
+  "name": "hello-node",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The smallest app on the paved road: GET /health with its version",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "node --check server.mjs",
+    "start": "node server.mjs"
+  },
+  "license": "MIT"
+}

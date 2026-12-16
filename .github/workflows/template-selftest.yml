@@ -1,0 +1,45 @@
+# Only in the template repository (client copies never get this file): tests the template itself.
+# The example app in examples/hello-node runs through the normal CI as well (repository variable APP_DIR).
+name: Template self-test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    name: Template · scripts, Bicep and a Copier copy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Unit tests (guards, report, AI review, example app)
+        run: |
+          node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.mjs
+          (cd .github/ai-review && npm ci --silent && node --test)
+      - name: Shell syntax of every script
+        run: |
+          git ls-files '*.sh' | while read -r f; do bash -n "$f" && echo "ok  $f"; done
+      - name: Bicep builds and passes the linter
+        run: |
+          for f in infra/azure-container-apps/*.bicep; do az bicep build --file "$f" --stdout > /dev/null && echo "ok  $f"; done
+      - name: A Copier copy renders and leaves out the template-only files
+        run: |
+          pipx run copier copy --defaults --vcs-ref HEAD --data app_name=selftest \
+            --data client_owner=@acme/dev --data reviewer=@alice . /tmp/copy
+          test -f /tmp/copy/.copier-answers.yml
+          grep -q '@acme/dev @alice' /tmp/copy/.github/CODEOWNERS
+          for gone in README.md copier.yml docs/course examples SECURITY.md CONTRIBUTING.md .github/workflows/template-selftest.yml; do
+            if [ -e "/tmp/copy/$gone" ]; then echo "::error::$gone should not be in a client copy"; exit 1; fi
+          done
+          for kept in AGENTS.md CLAUDE.md docs/pipeline.md docs/runbooks/incident.md .github/workflows/release.yml; do
+            test -e "/tmp/copy/$kept" || { echo "::error::$kept is missing from a client copy"; exit 1; }
+          done
+          echo "Copy OK: $(find /tmp/copy -type f | wc -l) files"

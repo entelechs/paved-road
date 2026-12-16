@@ -4,6 +4,13 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.9.0: clarity
+- `AGENTS.md` is the one rules file for every AI tool and the AI review (now its default); `CLAUDE.md` imports it.
+- `docs/pipeline.md`: the guide for teams working in a copy. New copies get their own short `README.md`.
+- Index pages for `infra/` and `docs/runbooks/`; a rewritten template README.
+- `examples/hello-node`: the smallest app on the road. The template's own CI builds, scans and starts it, and
+  *Template self-test* checks the scripts, Bicep and a Copier copy (template repository only).
+
 ## v0.8.3: open source
 - The template is public. Adds `SECURITY.md` (private vulnerability reporting) and `CONTRIBUTING.md`; the README
   says so. Client copies stay private by default.

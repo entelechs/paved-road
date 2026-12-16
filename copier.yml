@@ -7,7 +7,9 @@ _answers_file: .copier-answers.yml
 _exclude:
   - copier.yml
   - .git
+  - /README.md
   - docs/course
+  - examples
   - SECURITY.md
   - CONTRIBUTING.md
   - .gitleaksignore

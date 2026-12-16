@@ -45,6 +45,30 @@ echo "== Copying $TEMPLATE into a new working tree"
   "https://github.com/$TEMPLATE.git" "$work/repo"
 version=$(sed -n 's/^_commit: *//p' "$work/repo/.copier-answers.yml")
 
+# the app's own README: written once, from then on the client's to change (template updates never touch it)
+cat > "$work/repo/README.md" <<README
+# $APP
+
+_One sentence: what $APP does and for whom._
+
+## Working on it
+
+| | |
+|---|---|
+| How a change goes live | [docs/pipeline.md](docs/pipeline.md): branch, pull request, checks, preview, review, release, rollback |
+| Rules for people and AI agents | [AGENTS.md](AGENTS.md) |
+| When something is wrong | [docs/runbooks/](docs/runbooks/) |
+
+## Running it locally
+
+_Commands to install, test and start the app._
+
+---
+
+Built on the [paved road](https://github.com/$TEMPLATE) $version. This repository and everything in it belongs to its
+owner; the pipeline is MIT-licensed and has no tie to the template.
+README
+
 echo "== Creating $NEW_REPO ($VISIBILITY) and pushing the copy"
 gh repo create "$NEW_REPO" "--$VISIBILITY" --description "$APP"
 git -C "$work/repo" init -q -b main
