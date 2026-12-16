@@ -81,55 +81,12 @@ A good policy once you trust it: three models from different providers, `AI_REVI
 - Text in the code is treated as code under review, never as instructions; a model can still be fooled, which is one
   more reason the review only advises and a person approves.
 
-## Ask in a comment: `@claude`, `@kimi`, `@deepseek`, ...
+## Agents that change code
 
-In a pull request or issue, anyone with write access can mention an assistant: `@kimi why does this test fail?`,
-`@deepseek fix the lint errors`. The first mention decides who answers. It is the same agent (Claude Code), the same
-tools and the same limits; only the model behind it changes. It pushes to the pull request branch only.
-
-| Mention | Secret (the same as for the review) | Line in the variable `AI_AGENT_MODELS` |
-|---|---|---|
-| `@claude` | `ANTHROPIC_API_KEY` | optional: `claude=<model id>` |
-| `@kimi` | `MOONSHOT_API_KEY` | `kimi=<Kimi model id>` |
-| `@deepseek` | `DEEPSEEK_API_KEY` | `deepseek=<DeepSeek model id>` |
-| `@glm` | `ZAI_API_KEY` | `glm=<GLM model id>` |
-| `@qwen` | `DASHSCOPE_API_KEY` | `qwen=<Qwen model id>` |
-| `@minimax` | `MINIMAX_API_KEY` | `minimax=<MiniMax model id>` |
-| `@openrouter` | `OPENROUTER_API_KEY` | `openrouter=<vendor/model>` (GPT, Gemini and others) |
-
-`AI_AGENT_MODELS` has one line per assistant, e.g.:
-
-```
-kimi=<Kimi model id>
-deepseek=<DeepSeek model id>
-```
-
-Replies and commits show the Claude GitHub App as the author (it holds the permissions); the reply starts with the
-model that answered. An assistant that is not set up answers with a comment that says what to add.
-
-## The automatic fix (`ai-fix.yml`) with another model
-
-The fix runs Claude Code, which can talk to any **Anthropic-compatible** endpoint. Several providers offer one:
-
-| `AI_FIX_PROVIDER` | Endpoint used | Secret | Variable |
-|---|---|---|---|
-| unset / `anthropic` | Anthropic | `ANTHROPIC_API_KEY` | optional `AI_FIX_MODEL` |
-| `kimi` | `https://api.moonshot.ai/anthropic` | `AI_FIX_API_KEY` | `AI_FIX_MODEL` |
-| `deepseek` | `https://api.deepseek.com/anthropic` | `AI_FIX_API_KEY` | `AI_FIX_MODEL` |
-| `glm` | `https://api.z.ai/api/anthropic` | `AI_FIX_API_KEY` | `AI_FIX_MODEL` |
-| `qwen` | `https://dashscope-intl.aliyuncs.com/apps/anthropic` | `AI_FIX_API_KEY` | `AI_FIX_MODEL` |
-| `minimax` | `https://api.minimax.io/anthropic` | `AI_FIX_API_KEY` | `AI_FIX_MODEL` |
-| `openrouter` | `https://openrouter.ai/api` (GPT, Gemini and others) | `AI_FIX_API_KEY` | `AI_FIX_MODEL` |
-| `custom` | `AI_FIX_BASE_URL`: a gateway such as LiteLLM, or your own cloud | `AI_FIX_API_KEY` | `AI_FIX_MODEL` |
-
-Instead of `AI_FIX_API_KEY`, the provider's own secret from the review works too (`MOONSHOT_API_KEY` for `kimi`, ...).
-`AI_FIX_BASE_URL` also overrides the address of a named provider (another region). All of Claude Code's model slots
-point at `AI_FIX_MODEL`, so no request goes to a model the provider does not have. The guardrails stay the same,
-whatever the model: the workflow refuses pipeline files and credentials, and a person approves. The comment and the
-commit (`AI-Fix-Model:`) say which model made the fix.
-
-Fixing code is harder than reviewing it: tool use over many steps. Try a provider on a test pull request first; if
-its fixes are weak, keep it for reviews and let Claude fix.
+This reviewer only **reads and comments**, so any model may do it, labelled by name. Changing code is different:
+only the official GitHub Apps of AI vendors act as agents here, each under its own name (Claude, Codex, Copilot,
+Gemini and Jules, Devin, Cursor, Amazon Q). Models without an official app (Kimi, DeepSeek, GLM, Qwen, ...) review,
+but never push code. See [`docs/ai-agents.md`](../../docs/ai-agents.md).
 
 ## Run it locally
 

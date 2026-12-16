@@ -8,7 +8,7 @@
 
 ## AI help
 <!-- Which AI tools wrote or changed code here, and which parts. Reviewers read AI-written parts with extra care. -->
-- Tools: none / Claude Code / Copilot / other:
+- Tools: none / Claude / Codex / Copilot / Gemini or Jules / Devin / Cursor / Amazon Q / other:
 - Parts written mostly by AI:
 - [ ] I read and understand every line, including the AI-written ones
 

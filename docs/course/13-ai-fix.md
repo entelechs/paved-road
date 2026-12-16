@@ -68,23 +68,20 @@ The rules are enforced by the workflow, not by asking the model nicely:
 
 ## Turning it on
 
-1. Install the Claude GitHub App on the repository (its commits re-run the checks).
-2. A model: secret `ANTHROPIC_API_KEY` for Claude, or `AI_FIX_PROVIDER` (`kimi`, `deepseek`, `glm`, `qwen`, `minimax`,
-   `openrouter`, `custom`) with secret `AI_FIX_API_KEY` and variable `AI_FIX_MODEL`.
-3. Repository variable `AI_FIX` = `true`.
+1. Secret `ANTHROPIC_API_KEY`; install the Claude GitHub App on the repository (its commits re-run the checks).
+2. Repository variable `AI_FIX` = `true`.
 
-## Any model, no lock-in
+## Who may change code
 
-Both halves work with other models. The **overview and review** take any mix in `AI_REVIEW_MODELS`, e.g. Claude, Kimi
-and DeepSeek side by side: different families miss different things, and agreement between them is the strongest
-signal. The **fix** runs Claude Code, which can talk to any provider with an Anthropic-compatible endpoint (Kimi,
-DeepSeek, GLM, Qwen, MiniMax, OpenRouter, your own gateway). The guardrails do not depend on the model: they are in the
-workflow.
+Reviewing and changing code are treated differently:
 
-The same goes for **mentions**: `@kimi` or `@deepseek` in a comment gets the same assistant as `@claude`, with that
-model behind it (set in `AI_AGENT_MODELS`). Useful for a second opinion: ask two models the same question.
+| | Who | Why |
+|---|---|---|
+| **Review and overview** | any model: Claude, GPT, Gemini, Kimi, DeepSeek, self-hosted, several side by side | it only reads and comments, labelled with the model's name; a person decides |
+| **Changing code** | only official agent apps: Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q | every commit shows who really made it; a model without an official app never pushes under someone else's name |
 
-Before you add a provider for client code, check where it processes data and whether it trains on API data.
+Whatever agent made a change, the road treats it the same: checks, code owners, a person's approval (AI approvals do
+not count), and the monthly report names the agent. The automatic fix stays out of pull requests an agent opened.
 
 ## Exercises
 

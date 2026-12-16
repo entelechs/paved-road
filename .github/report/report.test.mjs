@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { monthRange, parseRelease, fourEyes, inRange, table } from './report.mjs';
+import { monthRange, parseRelease, fourEyes, inRange, table, aiAgent } from './report.mjs';
 
 test('month range: given and default (previous month, across a year)', () => {
   const r = monthRange('2026-02');
@@ -29,4 +29,21 @@ test('in range and table', () => {
   assert.equal(inRange('2026-12-01T00:00:00Z', r), false);
   assert.equal(table(['a'], []), '_None._\n');
   assert.match(table(['a', 'b'], [['x|y', 'z']]), /x\\\|y/);
+});
+
+test('approvals by bots and AI agents do not count as four eyes', () => {
+  const r = fourEyes('copilot-swe-agent[bot]', [
+    { user: { login: 'coderabbitai[bot]', type: 'Bot' }, state: 'APPROVED' },
+    { user: { login: 'claude[bot]', type: 'Bot' }, state: 'APPROVED' },
+  ]);
+  assert.equal(r.ok, false);
+  const human = fourEyes('copilot-swe-agent[bot]', [{ user: { login: 'bob', type: 'User' }, state: 'APPROVED' }]);
+  assert.deepEqual(human.approvers, ['bob']);
+});
+
+test('AI agents are recognised by their app login', () => {
+  assert.equal(aiAgent('chatgpt-codex-connector[bot]'), 'Codex');
+  assert.equal(aiAgent('Copilot'), 'Copilot');
+  assert.equal(aiAgent('alice'), '');
+  assert.equal(aiAgent('acme-ai[bot]', 'acme-ai[bot]'), 'acme-ai[bot]');
 });

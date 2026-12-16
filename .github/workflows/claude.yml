@@ -1,15 +1,7 @@
-# Ask an AI for help in a pull request or issue: mention it in a comment ("@claude fix the failing test",
-# "@kimi why is this slow?"). It pushes commits to the PR branch; it cannot merge or deploy. Only people with write
-# access can trigger it.
-#
-#   @claude                       Claude (secret ANTHROPIC_API_KEY)
-#   @kimi @deepseek @glm @qwen    the same agent, tools and limits, with that provider's model through its
-#   @minimax @openrouter          Anthropic-compatible endpoint. Key: the same secret as for the AI review
-#                                 (MOONSHOT_API_KEY, DEEPSEEK_API_KEY, ZAI_API_KEY, DASHSCOPE_API_KEY, MINIMAX_API_KEY,
-#                                 OPENROUTER_API_KEY). Model: the variable AI_AGENT_MODELS, one per line, e.g.
-#                                 "kimi=<Kimi model id>"; optional "claude=<model id>".
-# Replies and commits show the Claude GitHub App as author; the reply names the model that answered.
-name: AI assistant
+# Ask Claude for help in a pull request or issue: mention @claude in a comment
+# ("@claude fix the failing test", "@claude why is this slow?"). It pushes commits to the PR branch;
+# it cannot merge or deploy. Only people with write access can trigger it.
+name: Claude
 
 on:
   # zizmor flags comment triggers because anyone can comment; the job below only runs for people with write access
@@ -29,10 +21,7 @@ permissions:
 jobs:
   claude:
     if: >-
-      (contains(github.event.comment.body, '@claude') || contains(github.event.comment.body, '@kimi') ||
-       contains(github.event.comment.body, '@deepseek') || contains(github.event.comment.body, '@glm') ||
-       contains(github.event.comment.body, '@qwen') || contains(github.event.comment.body, '@minimax') ||
-       contains(github.event.comment.body, '@openrouter')) &&
+      contains(github.event.comment.body, '@claude') &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -46,52 +35,8 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false # the action sets up its own short-lived token to push
-      - name: Who was asked
-        id: who
-        env:
-          BODY: ${{ github.event.comment.body }}
-          MODELS: ${{ vars.AI_AGENT_MODELS }}
-        run: |
-          # the first mention in the comment decides
-          who=$(printf '%s' "$BODY" | grep -oiE '@(claude|kimi|deepseek|glm|qwen|minimax|openrouter)\b' | head -1 | tr -d '@' | tr '[:upper:]' '[:lower:]')
-          model=$(printf '%s\n' "$MODELS" | sed 's/#.*//' | tr -d ' \r' | grep -i "^${who}=" | head -1 | cut -d= -f2-)
-          echo "who=${who:-claude}" >> "$GITHUB_OUTPUT"
-          echo "model=$model" >> "$GITHUB_OUTPUT"
-      - name: The shared actions, from the default branch (never from a pull request)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          path: road
-          sparse-checkout: .github/actions
-          persist-credentials: false
-      - name: Which model answers
-        id: model
-        uses: ./road/.github/actions/ai-model
-        with:
-          provider: ${{ steps.who.outputs.who }}
-          model: ${{ steps.who.outputs.model }}
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
-          trigger_phrase: "@${{ steps.who.outputs.who }}"
-          anthropic_api_key: >-
-            ${{ steps.model.outputs.provider == 'moonshot' && secrets.MOONSHOT_API_KEY ||
-                steps.model.outputs.provider == 'deepseek' && secrets.DEEPSEEK_API_KEY ||
-                steps.model.outputs.provider == 'zai' && secrets.ZAI_API_KEY ||
-                steps.model.outputs.provider == 'qwen' && secrets.DASHSCOPE_API_KEY ||
-                steps.model.outputs.provider == 'minimax' && secrets.MINIMAX_API_KEY ||
-                steps.model.outputs.provider == 'openrouter' && secrets.OPENROUTER_API_KEY ||
-                secrets.ANTHROPIC_API_KEY }}
-          settings: ${{ steps.model.outputs.settings }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_args: |
             --max-turns 40
-            ${{ steps.model.outputs.args }}
-            --append-system-prompt "You are answering as ${{ steps.model.outputs.name }}. Start your reply with: _Answered by ${{ steps.model.outputs.name }}._"
-      - name: Tell the person when the model is not set up
-        if: failure() && steps.model.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WHO: ${{ steps.who.outputs.who }}
-          REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-        run: |
-          gh issue comment "$NUMBER" --repo "$REPO" --body "@$WHO is not set up in this repository yet. Add a line \`$WHO=<model id>\` to the variable \`AI_AGENT_MODELS\`, and its API key as a secret (see .github/ai-review/README.md, 'Ask in a comment')."

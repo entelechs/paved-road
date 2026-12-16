@@ -28,8 +28,9 @@ flowchart LR
    personal data) also need the named reviewer. New commits reset the approval.
 6. **Merge.** Squash merge: one commit per change on `main`. Merging does **not** put anything live.
 
-Ask `@claude` in a pull request comment for a fix or an explanation, or another model if your team set it up:
-`@kimi`, `@deepseek`, `@glm`, `@qwen`, `@minimax`, `@openrouter`. It pushes to your branch, and the same checks apply.
+Ask `@claude` in a pull request comment for a fix or an explanation, or another AI agent your organization installed
+(`@codex`, `@copilot`, Gemini, ...; see [`docs/ai-agents.md`](ai-agents.md)). It pushes to your branch, the same checks
+apply, and a person approves.
 
 ## What the AI does on your pull request
 
@@ -104,10 +105,9 @@ are most likely to change:
 | `DEPS_ALLOW` | none | your own packages that skip the age check, e.g. `@acme/*` |
 | `PRODUCTION_URL` | none | set once live: starts monitoring and the weekly scan |
 | `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, one per line: Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, self-hosted (`.github/ai-review/README.md`) |
-| `AI_FIX` | off | `true`: failing checks on pull requests are fixed automatically (needs the Claude GitHub App and a model key) |
+| `AI_FIX` | off | `true`: Claude fixes failing checks on pull requests (needs `ANTHROPIC_API_KEY` and the Claude GitHub App) |
 | `AI_FIX_MAX` | `2` | automatic fix attempts per pull request before it asks a person |
-| `AI_AGENT_MODELS` | none | which model answers `@kimi`, `@deepseek`, ... in comments, one per line: `kimi=<model id>` |
-| `AI_FIX_PROVIDER`, `AI_FIX_MODEL` | Claude | another model for the fix: `kimi`, `deepseek`, `glm`, `qwen`, `minimax`, `openrouter` or `custom`, with secret `AI_FIX_API_KEY` |
+| `AI_AGENT_LOGINS` | none | extra AI agent app logins for the monthly report, e.g. `acme-ai[bot]` |
 | `PREVIEWS` | pipeline | `platform`: the platform's own Git integration makes previews; `off`: no previews |
 | `DEPLOY_KIND` | the adapter's default | e.g. `source` on Vercel for a full Next.js app that Vercel builds |
 

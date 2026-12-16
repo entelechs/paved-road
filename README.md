@@ -52,8 +52,9 @@ would build, as plain GitHub Actions in the team's own accounts:
 |---|---|
 | **Checks on every pull request** | Tests, image scan, secrets, vulnerable or invented packages, unsafe database changes, OWASP patterns, workflow security and an AI review. |
 | **An overview of every change** | In plain language: what changes for users, which parts, what could go wrong, how to test it on the preview. For the person who approves. |
-| **Failing checks fixed by AI** | When a check fails, the AI finds the cause, pushes one fix and explains what went wrong, why, and what it changed. Pipeline files are off limits; a person still approves. |
-| **Any AI model** | Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, Mistral, Azure, OpenRouter or your own self-hosted model, several side by side. No lock-in to one AI vendor. |
+| **Failing checks fixed by AI** | When a check fails, Claude finds the cause, pushes one fix and explains what went wrong, why, and what it changed. Pipeline files are off limits; a person still approves. |
+| **Any AI model for reviews** | Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, Mistral, Azure, OpenRouter or your own self-hosted model, several side by side. No lock-in to one AI vendor. |
+| **Official AI agents, under their own name** | Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor or Amazon Q can work on pull requests through their own GitHub App. The same checks, code owners and human approval apply to them; the monthly report shows what each did. |
 | **Previews** | Every pull request gets its own copy of the app, behind company sign-in, on test data. |
 | **Approved releases** | Approvers only, four eyes, blue/green with a health check before traffic, automatic rollback. |
 | **Rollback in seconds** | The previous version keeps running, so one click puts it back. |
@@ -136,9 +137,9 @@ flowchart TB
 | | `security.yml` | secrets in the whole history, vulnerable dependencies, new packages exist and are 14+ days old, Semgrep, workflow security |
 | | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label |
 | | `ai-review.yml` | review by one or more models of any provider (Claude, GPT, Gemini, Kimi, DeepSeek, ...) against `AGENTS.md`: an overview of the change and the findings, in one comment |
-| A check fails on a pull request | `ai-fix.yml` | Claude, or another model such as Kimi or DeepSeek, fixes the cause and explains it in a comment; at most two attempts; never pipeline files (`AI_FIX=true`) |
+| A check fails on a pull request | `ai-fix.yml` | Claude fixes the cause and explains it in a comment; at most two attempts; never pipeline files; not on pull requests an AI agent opened (`AI_FIX=true`) |
 | | `preview.yml` | its own preview behind sign-in, link on the pull request, removed when it closes |
-| `@claude`, `@kimi`, `@deepseek`, ... in a comment | `claude.yml` | the assistant fixes or explains on the pull request branch, with the model you mention; cannot merge or deploy |
+| `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the pull request branch; cannot merge or deploy. Other official agents (`@codex`, `@copilot`, ...) answer through their own app: [`docs/ai-agents.md`](docs/ai-agents.md) |
 | Release button | `release.yml` | approvers only, four eyes, checks again, blue/green switch, automatic rollback, `release-<n>` tag |
 | Rollback button | `rollback.yml` | traffic back to the previous version, which is still running |
 | Every 15 minutes | `monitor.yml` | `/health` on production; an issue when it fails |
@@ -212,7 +213,8 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 | When something is wrong | [`docs/runbooks/`](docs/runbooks/README.md): incidents, alerts, restores, database changes |
 | Hosting on a platform | [`infra/vercel/`](infra/vercel/README.md), [`infra/cloudflare-pages/`](infra/cloudflare-pages/README.md), [`infra/render/`](infra/render/README.md), [`infra/fly/`](infra/fly/README.md): checklists, 10 to 15 minutes |
 | Adding a cloud provider | [`.github/deploy/README.md`](.github/deploy/README.md): the eleven-command adapter contract |
-| AI review and fix with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, self-hosted |
+| AI review with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, self-hosted |
+| AI agents (Claude, Codex, Copilot, Gemini, ...) | [`docs/ai-agents.md`](docs/ai-agents.md): which official apps, and how the road keeps them in line |
 | Laptop policy for Claude Code | [`templates/claude/README.md`](templates/claude/README.md) |
 | The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node), [`examples/hello-site`](examples/hello-site) |
 

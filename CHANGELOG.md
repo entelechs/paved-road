@@ -4,6 +4,16 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.14.0: official AI agents only
+- Only official AI agent apps change code (Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q), each
+  under its own name. The `@kimi`, `@deepseek`, ... mentions and the AI fix with other models (v0.12.0/v0.13.0) are
+  removed again: a model without an official app should not commit as the Claude App. Kimi, DeepSeek and the others
+  still review, labelled by name.
+- Monthly report: approvals by bots and AI agents no longer count as four eyes; a column and a total show which
+  changes an AI agent opened (extend with `AI_AGENT_LOGINS`).
+- The AI fix skips pull requests opened by a bot or an AI agent app: that agent fixes its own work.
+- New guide `docs/ai-agents.md`: which official agents exist, how to turn them on, and how the road keeps them in line.
+
 ## v0.13.0: @kimi and other assistants in comments
 - `claude.yml` (now "AI assistant") answers `@claude`, `@kimi`, `@deepseek`, `@glm`, `@qwen`, `@minimax` and
   `@openrouter`: the same agent and limits, with that provider's model. Keys are the review's secrets; models come
