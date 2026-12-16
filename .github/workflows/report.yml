@@ -39,6 +39,7 @@ jobs:
         id: build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          AI_AGENT_LOGINS: ${{ vars.AI_AGENT_LOGINS }}
           MONTH: ${{ inputs.month }}
         run: |
           node .github/report/report.mjs > report.md

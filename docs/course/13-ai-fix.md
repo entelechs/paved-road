@@ -71,6 +71,18 @@ The rules are enforced by the workflow, not by asking the model nicely:
 1. Secret `ANTHROPIC_API_KEY`; install the Claude GitHub App on the repository (its commits re-run the checks).
 2. Repository variable `AI_FIX` = `true`.
 
+## Who may change code
+
+Reviewing and changing code are treated differently:
+
+| | Who | Why |
+|---|---|---|
+| **Review and overview** | any model: Claude, GPT, Gemini, Kimi, DeepSeek, self-hosted, several side by side | it only reads and comments, labelled with the model's name; a person decides |
+| **Changing code** | only official agent apps: Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q | every commit shows who really made it; a model without an official app never pushes under someone else's name |
+
+Whatever agent made a change, the road treats it the same: checks, code owners, a person's approval (AI approvals do
+not count), and the monthly report names the agent. The automatic fix stays out of pull requests an agent opened.
+
 ## Exercises
 
 1. Break a test on purpose in a pull request and read the fix comment. Did it fix the code or the test? Which is right?

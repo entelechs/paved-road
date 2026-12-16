@@ -5,7 +5,12 @@
 #   google:<model id>
 #   azure:<deployment name>          # Azure OpenAI / AI Foundry
 #   mistral:<model id>
-#   compatible:<model id>            # anything with an OpenAI-style API: OpenRouter, Groq, vLLM, Ollama, your own cloud
+#   moonshot:<model id>              # Kimi (also: kimi:)
+#   deepseek:<model id>
+#   zai:<model id>                   # GLM (also: glm:)
+#   qwen:<model id>                  # Alibaba Model Studio
+#   minimax:, xai: (grok:), groq:, openrouter:, together:, fireworks:
+#   compatible:<model id>            # any other OpenAI-style API: vLLM, Ollama, LM Studio, your own cloud
 #
 # Every model reviews the diff independently; one job then posts ONE review: inline comments that say how many
 # models agree, and a summary table. Details and provider secrets: docs/ai-review.md.
@@ -103,6 +108,27 @@ jobs:
           OPENAI_COMPATIBLE_BASE_URL: ${{ vars.OPENAI_COMPATIBLE_BASE_URL }}
           OPENAI_COMPATIBLE_API_KEY: ${{ secrets.OPENAI_COMPATIBLE_API_KEY }}
           OPENAI_COMPATIBLE_STRUCTURED: ${{ vars.OPENAI_COMPATIBLE_STRUCTURED || 'true' }}
+          # OpenAI-style providers with a known address (lib.mjs COMPATIBLE_PRESETS); *_BASE_URL only to change region
+          MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
+          MOONSHOT_BASE_URL: ${{ vars.MOONSHOT_BASE_URL }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ vars.DEEPSEEK_BASE_URL }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          ZAI_BASE_URL: ${{ vars.ZAI_BASE_URL }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DASHSCOPE_BASE_URL: ${{ vars.DASHSCOPE_BASE_URL }}
+          MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY }}
+          MINIMAX_BASE_URL: ${{ vars.MINIMAX_BASE_URL }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          XAI_BASE_URL: ${{ vars.XAI_BASE_URL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_BASE_URL: ${{ vars.GROQ_BASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_BASE_URL: ${{ vars.OPENROUTER_BASE_URL }}
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+          TOGETHER_BASE_URL: ${{ vars.TOGETHER_BASE_URL }}
+          FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
+          FIREWORKS_BASE_URL: ${{ vars.FIREWORKS_BASE_URL }}
           TOOL_DIR: ${{ steps.tool.outputs.dir }}
         run: |
           mkdir -p out

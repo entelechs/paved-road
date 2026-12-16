@@ -90,3 +90,31 @@ test('fail policy: advisory by default, blockers with enough agreement fail', ()
   c[0].items[1].severity = 'blocker';
   assert.equal(shouldFail(c, 'blocker', 2), true);
 });
+
+import { resolveCompatible, extractJson, COMPATIBLE_PRESETS } from './lib.mjs';
+
+test('kimi, deepseek and others each use their own key and address', () => {
+  const env = { MOONSHOT_API_KEY: 'k1', DEEPSEEK_API_KEY: 'k2', MOONSHOT_BASE_URL: 'https://api.moonshot.cn/v1' };
+  const kimi = resolveCompatible('kimi', env);
+  assert.equal(kimi.provider, 'moonshot');
+  assert.equal(kimi.apiKey, 'k1');
+  assert.equal(kimi.baseURL, 'https://api.moonshot.cn/v1'); // region override
+  const ds = resolveCompatible('deepseek', env);
+  assert.equal(ds.baseURL, COMPATIBLE_PRESETS.deepseek.baseURL);
+  assert.deepEqual(ds.missing, []);
+  assert.deepEqual(resolveCompatible('glm', env).missing, ['ZAI_API_KEY']);
+  assert.equal(resolveCompatible('anthropic', env), null); // native providers are not compatible presets
+});
+
+test('the generic compatible endpoint still works', () => {
+  const c = resolveCompatible('compatible', { OPENAI_COMPATIBLE_BASE_URL: 'http://ollama:11434/v1', OPENAI_COMPATIBLE_STRUCTURED: 'false' });
+  assert.equal(c.baseURL, 'http://ollama:11434/v1');
+  assert.equal(c.structured, false);
+  assert.deepEqual(resolveCompatible('compatible', {}).missing, ['OPENAI_COMPATIBLE_BASE_URL']);
+});
+
+test('JSON from reasoning models: thinking and code fences are ignored', () => {
+  const text = '<think>the {braces} here are not the answer</think>\n```json\n{"verdict":"approve","summary":"ok","findings":[]}\n```';
+  assert.equal(extractJson(text).verdict, 'approve');
+  assert.throws(() => extractJson('no json'));
+});

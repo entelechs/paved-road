@@ -4,7 +4,8 @@
 # person still reviews and approves. Off until the repository variable AI_FIX is "true".
 #
 # Guardrails (enforced here, not left to the model):
-# - only pull requests from this repository, never forks or Dependabot, never main
+# - only pull requests from this repository, never forks or Dependabot, never main, and never pull requests opened by
+#   a bot or an AI agent app (Copilot, Codex, Jules, Devin, ...): that agent fixes its own work
 # - nothing from the pull request runs here: Claude may only read and edit files, no commands. The fix is tested by
 #   the normal checks, which run again on the new commit without these secrets
 # - Claude cannot push; this workflow commits, after refusing any change to the pipeline paths (.github/, infra/,
@@ -65,7 +66,12 @@ jobs:
         run: |
           pr=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '[.[] | select(.state == "open")][0].number // empty')
           [ -n "$pr" ] || { echo "No open pull request for $HEAD_SHA."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
-          head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+          info=$(gh api "repos/$REPO/pulls/$pr")
+          head=$(jq -r .head.sha <<<"$info")
+          # pull requests opened by a bot or an AI agent app (Copilot, Codex, Jules, Devin, ...): that agent fixes its own work
+          if [ "$(jq -r .user.type <<<"$info")" = Bot ] || jq -r .user.login <<<"$info" | grep -qiE '\[bot\]$|^copilot$'; then
+            echo "Opened by $(jq -r .user.login <<<"$info"): left to that agent."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if [ "$head" != "$HEAD_SHA" ]; then echo "The branch has moved on; nothing to fix here."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           tries=$(gh api "repos/$REPO/pulls/$pr/commits" --paginate --jq '[.[] | select(.commit.message | contains("AI-Fix-Attempt:"))] | length')
           echo "number=$pr" >> "$GITHUB_OUTPUT"

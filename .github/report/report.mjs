@@ -27,11 +27,28 @@ export function parseRelease(message) {
   return { by: by?.[1]?.trim() || '', reason: by?.[2]?.trim() || '', image: line('Image'), since: line('Changes since'), run: line('Run') };
 }
 
-// a pull request meets the four-eyes rule when someone other than the author approved it
+// AI agents with their own GitHub App, by login. Extend with the variable AI_AGENT_LOGINS (comma-separated).
+export const AI_AGENTS = {
+  'claude[bot]': 'Claude', 'copilot': 'Copilot', 'copilot-swe-agent[bot]': 'Copilot',
+  'chatgpt-codex-connector[bot]': 'Codex', 'google-labs-jules[bot]': 'Jules', 'gemini-code-assist[bot]': 'Gemini',
+  'devin-ai-integration[bot]': 'Devin', 'cursor[bot]': 'Cursor', 'amazon-q-developer[bot]': 'Amazon Q',
+};
+export function aiAgent(login, extra = '') {
+  const l = String(login ?? '').toLowerCase();
+  if (AI_AGENTS[l]) return AI_AGENTS[l];
+  const more = String(extra).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return more.includes(l) ? login : '';
+}
+const isBot = (login, type) => type === 'Bot' || /\[bot\]$/i.test(String(login ?? ''));
+
+// a pull request meets the four-eyes rule when a PERSON other than the author approved it: approvals by bots and AI
+// agents do not count, so a change an AI agent wrote always needs a human approval
 export function fourEyes(author, reviews) {
   const latest = new Map();
-  for (const r of reviews) if (r.user?.login && r.state !== 'COMMENTED') latest.set(r.user.login, r.state);
-  const approvers = [...latest].filter(([who, st]) => st === 'APPROVED' && who !== author).map(([who]) => who);
+  for (const r of reviews) if (r.user?.login && r.state !== 'COMMENTED') latest.set(r.user.login, { state: r.state, type: r.user.type });
+  const approvers = [...latest]
+    .filter(([who, v]) => v.state === 'APPROVED' && who !== author && !isBot(who, v.type) && !aiAgent(who))
+    .map(([who]) => who);
   return { ok: approvers.length > 0, approvers };
 }
 
@@ -92,7 +109,7 @@ async function main() {
   const prs = [];
   for (const pr of merged) {
     const reviews = (await pages(`/repos/${repo}/pulls/${pr.number}/reviews`)) || [];
-    prs.push({ number: pr.number, title: pr.title, author: pr.user.login, ...fourEyes(pr.user.login, reviews) });
+    prs.push({ number: pr.number, title: pr.title, author: pr.user.login, agent: aiAgent(pr.user.login, process.env.AI_AGENT_LOGINS), ...fourEyes(pr.user.login, reviews) });
   }
 
   const issues = async (label) => (await pages(`/repos/${repo}/issues?labels=${label}&state=all&since=${range.start.toISOString()}`)) || [];
@@ -106,6 +123,7 @@ async function main() {
     return `${done.length} runs, ${ok} passed${done.length ? ` (${Math.round((100 * ok) / done.length)}%)` : ''}`;
   };
   const without = prs.filter((p) => !p.ok);
+  const byAgent = prs.filter((p) => p.agent).reduce((m, p) => ({ ...m, [p.agent]: (m[p.agent] || 0) + 1 }), {});
 
   const md = [];
   md.push(`# Evidence report ${range.label} · ${repo}`, '');
@@ -113,6 +131,7 @@ async function main() {
   md.push('## In short', '');
   md.push(`- **${releases.length}** release(s) to production, **${rollbacks.filter((r) => r.conclusion === 'success').length}** rollback(s).`);
   md.push(`- **${prs.length}** change(s) merged; **${prs.length - without.length}** approved by someone other than the author${without.length ? `, **${without.length} not** (see below)` : ''}.`);
+  md.push(`- Opened by an AI agent: **${Object.values(byAgent).reduce((a, b) => a + b, 0)}**${Object.keys(byAgent).length ? ` (${Object.entries(byAgent).map(([a, n]) => `${a} ${n}`).join(', ')})` : ''}; each needs a person's approval, AI approvals do not count.`);
   md.push(`- Build and test checks: ${stat(ci)}. Security scans: ${stat(security)}.`);
   md.push(`- Open known vulnerabilities (Dependabot): ${dependabot ? dependabot.length : 'not readable with this token'}.`);
   md.push(`- Incidents: ${opened(incidents).length}. Infrastructure drift reports: ${opened(drift).length}. Restore drills closed: ${drills.filter((i) => i.closed_at && inRange(i.closed_at, range)).length}.`, '');
@@ -120,8 +139,8 @@ async function main() {
     releases.map((r) => [r.tag, r.date.slice(0, 16).replace('T', ' '), r.by, r.approvedBy || '–', r.reason, r.since, r.run ? `[run](${r.run})` : ''])));
   md.push('## Rollbacks', '', table(['When (UTC)', 'By', 'Result', 'Run'],
     rollbacks.map((r) => [r.created_at.slice(0, 16).replace('T', ' '), r.triggering_actor?.login || r.actor?.login, r.conclusion || r.status, `[run](${r.html_url})`])));
-  md.push('## Changes merged', '', table(['PR', 'Title', 'Author', 'Approved by', 'Four eyes'],
-    prs.map((p) => [`#${p.number}`, p.title, p.author, p.approvers.join(', '), p.ok ? 'yes' : '**no**'])));
+  md.push('## Changes merged', '', table(['PR', 'Title', 'Author', 'AI agent', 'Approved by (people)', 'Four eyes'],
+    prs.map((p) => [`#${p.number}`, p.title, p.author, p.agent || '–', p.approvers.join(', '), p.ok ? 'yes' : '**no**'])));
   md.push('## Incidents', '', table(['Issue', 'Title', 'Opened', 'Closed'],
     opened(incidents).map((i) => [`#${i.number}`, i.title, i.created_at.slice(0, 10), i.closed_at?.slice(0, 10) || 'open'])));
   md.push('## How to read this', '');

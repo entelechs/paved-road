@@ -4,6 +4,32 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.14.0: official AI agents only
+- Only official AI agent apps change code (Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q), each
+  under its own name. The `@kimi`, `@deepseek`, ... mentions and the AI fix with other models (v0.12.0/v0.13.0) are
+  removed again: a model without an official app should not commit as the Claude App. Kimi, DeepSeek and the others
+  still review, labelled by name.
+- Monthly report: approvals by bots and AI agents no longer count as four eyes; a column and a total show which
+  changes an AI agent opened (extend with `AI_AGENT_LOGINS`).
+- The AI fix skips pull requests opened by a bot or an AI agent app: that agent fixes its own work.
+- New guide `docs/ai-agents.md`: which official agents exist, how to turn them on, and how the road keeps them in line.
+
+## v0.13.0: @kimi and other assistants in comments
+- `claude.yml` (now "AI assistant") answers `@claude`, `@kimi`, `@deepseek`, `@glm`, `@qwen`, `@minimax` and
+  `@openrouter`: the same agent and limits, with that provider's model. Keys are the review's secrets; models come
+  from the variable `AI_AGENT_MODELS`. An assistant that is not set up says what to add.
+- The model choice is one shared action (`.github/actions/ai-model`), used by the assistant and the AI fix, always
+  loaded from the default branch. The AI fix also accepts the provider's own secret.
+
+## v0.12.0: any AI model
+- AI review and overview: named providers **Kimi (Moonshot), DeepSeek, GLM (Z.ai), Qwen, MiniMax, Grok (xAI), Groq,
+  OpenRouter, Together and Fireworks**, each with its own key, so several review side by side next to Claude, GPT,
+  Gemini, Mistral, Azure and self-hosted models. `<PREFIX>_BASE_URL` changes the region. Answers of reasoning models
+  (thinking before the JSON) are handled.
+- AI fix: `AI_FIX_PROVIDER` = `kimi`, `deepseek`, `glm`, `qwen`, `minimax`, `openrouter` or `custom` runs the fix with
+  that provider's Anthropic-compatible endpoint (secret `AI_FIX_API_KEY`, variable `AI_FIX_MODEL`). The comment and
+  the commit name the model.
+
 ## v0.11.0: apps on platforms, a change overview, and AI fixes
 - **Change overview:** the AI review comment now opens with what the pull request changes, in plain language: what
   changes for users, which parts, what could go wrong, how to test it on the preview. Any model in `AI_REVIEW_MODELS`.
