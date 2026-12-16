@@ -81,6 +81,9 @@ signal. The **fix** runs Claude Code, which can talk to any provider with an Ant
 DeepSeek, GLM, Qwen, MiniMax, OpenRouter, your own gateway). The guardrails do not depend on the model: they are in the
 workflow.
 
+The same goes for **mentions**: `@kimi` or `@deepseek` in a comment gets the same assistant as `@claude`, with that
+model behind it (set in `AI_AGENT_MODELS`). Useful for a second opinion: ask two models the same question.
+
 Before you add a provider for client code, check where it processes data and whether it trains on API data.
 
 ## Exercises

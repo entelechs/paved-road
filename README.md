@@ -138,7 +138,7 @@ flowchart TB
 | | `ai-review.yml` | review by one or more models of any provider (Claude, GPT, Gemini, Kimi, DeepSeek, ...) against `AGENTS.md`: an overview of the change and the findings, in one comment |
 | A check fails on a pull request | `ai-fix.yml` | Claude, or another model such as Kimi or DeepSeek, fixes the cause and explains it in a comment; at most two attempts; never pipeline files (`AI_FIX=true`) |
 | | `preview.yml` | its own preview behind sign-in, link on the pull request, removed when it closes |
-| `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the pull request branch; cannot merge or deploy |
+| `@claude`, `@kimi`, `@deepseek`, ... in a comment | `claude.yml` | the assistant fixes or explains on the pull request branch, with the model you mention; cannot merge or deploy |
 | Release button | `release.yml` | approvers only, four eyes, checks again, blue/green switch, automatic rollback, `release-<n>` tag |
 | Rollback button | `rollback.yml` | traffic back to the previous version, which is still running |
 | Every 15 minutes | `monitor.yml` | `/health` on production; an issue when it fails |

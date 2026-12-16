@@ -89,40 +89,21 @@ jobs:
           gh run view "$RUN_ID" --repo "$REPO" --log-failed | tail -c 60000 > "$RUNNER_TEMP/ai-fix/failed.log" || true
           cat "$RUNNER_TEMP/ai-fix/failed-jobs.md"
 
+      - name: The shared actions, from the default branch (never from the pull request)
+        if: steps.pr.outputs.go == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: road
+          sparse-checkout: .github/actions
+          persist-credentials: false
       - name: Which model fixes it
         id: model
         if: steps.pr.outputs.go == 'true'
-        env:
-          PROVIDER: ${{ vars.AI_FIX_PROVIDER }}
-          MODEL: ${{ vars.AI_FIX_MODEL }}
-          BASE_URL: ${{ vars.AI_FIX_BASE_URL }}
-        run: |
-          # Anthropic-compatible endpoints: Claude Code talks to them as it talks to Claude
-          case "${PROVIDER:-anthropic}" in
-            anthropic|claude) url="" ;;
-            kimi|moonshot) url=https://api.moonshot.ai/anthropic ;;
-            deepseek) url=https://api.deepseek.com/anthropic ;;
-            glm|zai) url=https://api.z.ai/api/anthropic ;;
-            qwen) url=https://dashscope-intl.aliyuncs.com/apps/anthropic ;;
-            minimax) url=https://api.minimax.io/anthropic ;;
-            openrouter) url=https://openrouter.ai/api ;;
-            custom) url="" ;;
-            *) echo "::error::AI_FIX_PROVIDER=$PROVIDER is not known. Use anthropic, kimi, deepseek, glm, qwen, minimax, openrouter or custom."; exit 1 ;;
-          esac
-          [ -n "$BASE_URL" ] && url=$BASE_URL   # a region or your own gateway
-          if [ "${PROVIDER:-anthropic}" != anthropic ] && [ "$PROVIDER" != claude ]; then
-            [ -n "$url" ] || { echo "::error::Set the variable AI_FIX_BASE_URL for AI_FIX_PROVIDER=custom."; exit 1; }
-            [ -n "$MODEL" ] || { echo "::error::Set the variable AI_FIX_MODEL to the model id at $PROVIDER."; exit 1; }
-            # every model slot of Claude Code points at the chosen model, so no request goes to a model the provider lacks
-            settings=$(jq -nc --arg u "$url" --arg m "$MODEL" '{env: {ANTHROPIC_BASE_URL: $u, ANTHROPIC_MODEL: $m,
-              ANTHROPIC_DEFAULT_OPUS_MODEL: $m, ANTHROPIC_DEFAULT_SONNET_MODEL: $m, ANTHROPIC_DEFAULT_HAIKU_MODEL: $m,
-              ANTHROPIC_SMALL_FAST_MODEL: $m, CLAUDE_CODE_SUBAGENT_MODEL: $m}}')
-            args="--model $MODEL"
-          else
-            settings='{}'; args=${MODEL:+--model $MODEL}
-          fi
-          { echo "settings=$settings"; echo "args=$args"; echo "name=${PROVIDER:-anthropic}${MODEL:+ · $MODEL}"; } >> "$GITHUB_OUTPUT"
-          echo "AI fix with: ${PROVIDER:-anthropic} ${MODEL:-(default model)} ${url:+at $url}"
+        uses: ./road/.github/actions/ai-model
+        with:
+          provider: ${{ vars.AI_FIX_PROVIDER }}
+          model: ${{ vars.AI_FIX_MODEL }}
+          base_url: ${{ vars.AI_FIX_BASE_URL }}
 
       # The pull request's files are checked out to be READ and edited, never run: Claude has no command tools below,
       # and no step after this executes anything from the checkout. Tests run in the normal CI on the fix commit.
@@ -140,7 +121,15 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
           # Claude's key, or the chosen provider's key (sent the same way to its Anthropic-compatible endpoint)
-          anthropic_api_key: ${{ secrets.AI_FIX_API_KEY || secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: >-
+            ${{ secrets.AI_FIX_API_KEY ||
+                steps.model.outputs.provider == 'moonshot' && secrets.MOONSHOT_API_KEY ||
+                steps.model.outputs.provider == 'deepseek' && secrets.DEEPSEEK_API_KEY ||
+                steps.model.outputs.provider == 'zai' && secrets.ZAI_API_KEY ||
+                steps.model.outputs.provider == 'qwen' && secrets.DASHSCOPE_API_KEY ||
+                steps.model.outputs.provider == 'minimax' && secrets.MINIMAX_API_KEY ||
+                steps.model.outputs.provider == 'openrouter' && secrets.OPENROUTER_API_KEY ||
+                secrets.ANTHROPIC_API_KEY }}
           settings: ${{ steps.model.outputs.settings }}
           claude_args: |
             --max-turns 40

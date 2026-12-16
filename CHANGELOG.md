@@ -4,6 +4,13 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.13.0: @kimi and other assistants in comments
+- `claude.yml` (now "AI assistant") answers `@claude`, `@kimi`, `@deepseek`, `@glm`, `@qwen`, `@minimax` and
+  `@openrouter`: the same agent and limits, with that provider's model. Keys are the review's secrets; models come
+  from the variable `AI_AGENT_MODELS`. An assistant that is not set up says what to add.
+- The model choice is one shared action (`.github/actions/ai-model`), used by the assistant and the AI fix, always
+  loaded from the default branch. The AI fix also accepts the provider's own secret.
+
 ## v0.12.0: any AI model
 - AI review and overview: named providers **Kimi (Moonshot), DeepSeek, GLM (Z.ai), Qwen, MiniMax, Grok (xAI), Groq,
   OpenRouter, Together and Fireworks**, each with its own key, so several review side by side next to Claude, GPT,
