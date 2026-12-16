@@ -35,7 +35,7 @@ Ask `@claude` in a pull request comment for a fix or an explanation; it pushes t
 | When | What you get |
 |---|---|
 | The pull request opens or changes | **An overview** at the top of the AI review comment: what changes for users, which parts, what could go wrong, how to test it on the preview. Then the findings, inline. |
-| A check fails | **A fix** (with `AI_FIX=true`): Claude reads the failed logs and pushes one commit that fixes the cause, with a comment: what went wrong, why, the changes per file, how it was checked, and the exact diff. The checks run again. |
+| A check fails | **A fix** (with `AI_FIX=true`): Claude reads the failed logs and the code, and pushes one commit that fixes the cause, with a comment: what went wrong, why, the changes per file, why it fixes it, and the exact diff. It runs nothing itself; the checks run again on the commit. |
 | It cannot fix it safely | A comment that says why, and what a person should look at. Nothing is pushed. |
 | Two attempts did not help | It stops and asks a person (`AI_FIX_MAX`). |
 

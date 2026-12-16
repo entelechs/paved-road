@@ -9,8 +9,9 @@ has a lesson per version.
   changes for users, which parts, what could go wrong, how to test it on the preview. Any model in `AI_REVIEW_MODELS`.
 - **AI fix** (`ai-fix.yml`, off until `AI_FIX=true`): when CI, Security or Database changes fails on a pull request,
   Claude fixes the cause and the workflow pushes one commit with a comment: what went wrong, why, the change per
-  file, how it was checked, the diff. The workflow refuses changes to pipeline paths, allows `AI_FIX_MAX` attempts
-  (default 2), and never runs for forks or Dependabot.
+  file, why it fixes it, the diff. Claude only reads and edits (no commands, so no pull request code runs next to
+  the job's secrets); the checks re-run on the commit. The workflow refuses changes to pipeline paths and diffs that
+  contain a credential, allows `AI_FIX_MAX` attempts (default 2), and never runs for forks or Dependabot.
 - New targets `render` and `fly` for apps in a container: the scanned image by digest, the platform's health-gated
   switch, automatic rollback when the check after the switch fails. Set-up: `infra/render/`, `infra/fly/`.
 - Vercel for full apps: `DEPLOY_KIND=source` uploads the approved commit and Vercel builds it with its own settings.
