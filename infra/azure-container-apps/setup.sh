@@ -3,7 +3,7 @@
 # Run as Owner of the subscription; step 6 also needs an Entra Privileged Role Administrator (or Global Administrator).
 # Read it first: every resource it makes is listed here, nothing else is touched.
 #
-#   GH_REPO=<org>/<repo> APP_NAME=shop LOCATION=westeurope ./infra/azure-container-apps/setup.sh
+#   GH_REPO=<org>/<repo> APP_NAME=shop ALERT_EMAIL=it@client.example LOCATION=westeurope ./infra/azure-container-apps/setup.sh
 #
 # Makes:
 #   rg-<app>-prod     registry (ACR), Log Analytics, Container Apps environment, the production app (multiple revisions)
@@ -12,13 +12,19 @@
 #                     id-<app>-gh-preview  trusted only for the GitHub environment `preview`: preview RG + AcrPush
 #                     id-<app>-gh-release  trusted only for the GitHub environment `production`: prod RG + AcrPush
 #   app registration  "<app> previews": Entra sign-in in front of every preview, only assigned people get in
+#   alerts            action group mailing ALERT_EMAIL; alerts on 5xx errors and restarts of the production app
+#   budgets           monthly cost budgets on both resource groups, mail at 80% and 100% (BUDGET_PROD, BUDGET_PREVIEW)
 # then prints (or with SET_GH_VARS=1 sets) the GitHub variables per environment and the one secret.
 set -euo pipefail
 
 : "${GH_REPO:?set GH_REPO=owner/repo}"
 : "${APP_NAME:?set APP_NAME (lowercase letters, digits, dashes)}"
+: "${ALERT_EMAIL:?set ALERT_EMAIL (who gets alerts and budget mails; a shared mailbox is best)}"
 LOCATION=${LOCATION:-westeurope}
 PORT=${PORT:-8080}
+BUDGET_PROD=${BUDGET_PROD:-200}         # per month, in the subscription's billing currency
+BUDGET_PREVIEW=${BUDGET_PREVIEW:-50}
+LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-90}
 SUB=$(az account show --query id -o tsv)
 TENANT=$(az account show --query tenantId -o tsv)
 RG_PROD=rg-$APP_NAME-prod
@@ -37,7 +43,7 @@ az group create -n "$RG_PROD" -l "$LOCATION" -o none
 az group create -n "$RG_PREV" -l "$LOCATION" -o none
 az acr create -n "$ACR" -g "$RG_PROD" --sku Standard --admin-enabled false -o none
 ACR_ID=$(az acr show -n "$ACR" --query id -o tsv)
-az monitor log-analytics workspace create -g "$RG_PROD" -n "log-$APP_NAME" -l "$LOCATION" -o none
+az monitor log-analytics workspace create -g "$RG_PROD" -n "log-$APP_NAME" -l "$LOCATION" --retention-time "$LOG_RETENTION_DAYS" -o none
 LAW_ID=$(az monitor log-analytics workspace show -g "$RG_PROD" -n "log-$APP_NAME" --query customerId -o tsv)
 LAW_KEY=$(az monitor log-analytics workspace get-shared-keys -g "$RG_PROD" -n "log-$APP_NAME" --query primarySharedKey -o tsv)
 
@@ -94,6 +100,30 @@ ROLE_ID=$(az ad sp show --id 00000003-0000-0000-c000-000000000000 \
   --query "appRoles[?value=='Application.ReadWrite.OwnedBy'].id | [0]" -o tsv)
 az rest --method POST --uri "https://graph.microsoft.com/v1.0/servicePrincipals/$GH_PREV_PID/appRoleAssignments" \
   --body "{\"principalId\":\"$GH_PREV_PID\",\"resourceId\":\"$GRAPH_SP\",\"appRoleId\":\"$ROLE_ID\"}" -o none
+
+say "7. Alerts on the production app (mail to $ALERT_EMAIL)"
+APP_ID=$(az containerapp show -n "$APP_NAME" -g "$RG_PROD" --query id -o tsv)
+az monitor action-group create -g "$RG_PROD" -n "ag-$APP_NAME" --short-name "$(echo "$APP_NAME" | cut -c1-12)" \
+  --action email ops "$ALERT_EMAIL" -o none
+az monitor metrics alert create -g "$RG_PROD" -n "alert-$APP_NAME-5xx" --scopes "$APP_ID" --action "ag-$APP_NAME" \
+  --condition "total Requests > 10 where statusCodeCategory includes 5xx" --window-size 5m --evaluation-frequency 1m \
+  --severity 2 --description "More than 10 server errors in 5 minutes: see docs/runbooks/incident.md" -o none
+az monitor metrics alert create -g "$RG_PROD" -n "alert-$APP_NAME-restarts" --scopes "$APP_ID" --action "ag-$APP_NAME" \
+  --condition "total RestartCount > 3" --window-size 15m --evaluation-frequency 5m \
+  --severity 2 --description "The app keeps restarting: see docs/runbooks/incident.md" -o none
+
+say "8. Monthly budgets (mail at 80% and 100% of actual cost)"
+budget() { # budget RESOURCE_GROUP AMOUNT
+  az rest --method PUT -o none \
+    --uri "https://management.azure.com/subscriptions/$SUB/resourceGroups/$1/providers/Microsoft.Consumption/budgets/budget-$1?api-version=2023-05-01" \
+    --body "{\"properties\":{\"category\":\"Cost\",\"amount\":$2,\"timeGrain\":\"Monthly\",
+      \"timePeriod\":{\"startDate\":\"$(date -u +%Y-%m-01)T00:00:00Z\"},
+      \"notifications\":{
+        \"actual80\":{\"enabled\":true,\"operator\":\"GreaterThan\",\"threshold\":80,\"thresholdType\":\"Actual\",\"contactEmails\":[\"$ALERT_EMAIL\"]},
+        \"actual100\":{\"enabled\":true,\"operator\":\"GreaterThan\",\"threshold\":100,\"thresholdType\":\"Actual\",\"contactEmails\":[\"$ALERT_EMAIL\"]}}}}"
+}
+budget "$RG_PROD" "$BUDGET_PROD"
+budget "$RG_PREV" "$BUDGET_PREVIEW"
 
 say "Done. GitHub settings for $GH_REPO"
 REPO_VARS=("DEPLOY_TARGET=azure-container-apps" "APP_NAME=$APP_NAME" "APP_PORT=$PORT" "AZURE_TENANT_ID=$TENANT" "AZURE_SUBSCRIPTION_ID=$SUB" "ACR_NAME=$ACR")

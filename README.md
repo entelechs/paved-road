@@ -27,6 +27,7 @@ each lesson matches a version tag of this template.
 | Rollback (button) | `rollback.yml` | traffic back to the previous version, which is still running |
 | Every 15 min | `monitor.yml` | `/health` on production; GitHub issue when it fails |
 | Weekly | `zap.yml`, Dependabot | passive OWASP ZAP scan; dependency updates as normal PRs |
+| Quarterly | `restore-drill.yml` | opens an issue: restore the data to a copy and time it |
 
 ## Safety controls
 
@@ -46,8 +47,10 @@ Layered so that no single mistake, person, compromised dependency or pull reques
 | **AI-written code** | the same Claude Code rules on every laptop (`templates/claude/`, via Intune) and in the repository (`.claude/settings.json`); new packages must exist in their registry and be older than `MIN_AGE_DAYS` (invented names, fresh malicious uploads); sensitive paths need the security reviewer (`CODEOWNERS`); the PR template asks which parts AI wrote |
 | **Previews** | behind sign-in, and a check fails the PR if a preview is reachable without it; test data only; deleted on close |
 
-Not covered by the pipeline, and still needed for a serious launch: a third-party pentest, the provider's own alerting
-and log retention, backups and a restore drill for the app's data, and a written incident procedure.
+Running it: the set-up creates alerts (server errors, restarts), log retention and monthly budgets; the runbooks in
+`docs/runbooks/` cover alerts, incidents (rollback first) and backups, and a workflow opens a restore drill every
+quarter. Still a person's job before a serious launch: a third-party pentest, and turning on the database's own
+backups.
 
 ## Who owns the code
 
@@ -70,7 +73,7 @@ client, `./infra/update-from-template.sh` in their repository opens a pull reque
    (`templates/`), the app's own rules at the top of `CLAUDE.md`, and real logins in `.github/CODEOWNERS`.
 2. `GH_REPO=<org>/<repo> REVIEWERS=1 RELEASE_APPROVERS=<logins> ./infra/github-settings.sh`: PR rules, the
    environments `preview` and `production`, security alerts. Run it again whenever the settings change.
-3. Pick the provider and run its set-up (`infra/<target>/`). It creates the resources in the client's account and
+3. Pick the provider and run its set-up (`infra/<target>/`; Azure also needs `ALERT_EMAIL`). It creates the resources in the client's account and
    prints (or with `SET_GH_VARS=1` sets) the variables per environment, including `DEPLOY_TARGET`.
 4. Optional: `AI_REVIEW_MODELS` and its key for AI review (`.github/ai-review/README.md`).
 5. First PR → preview link → merge → Release. Once real users are on it, set `PRODUCTION_URL` (monitoring and ZAP

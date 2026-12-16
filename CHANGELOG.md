@@ -4,6 +4,13 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.5.0: running in production
+- Azure set-up: alerts on server errors and restarts (mail to `ALERT_EMAIL`, now required), log retention
+  (`LOG_RETENTION_DAYS`, default 90), monthly budgets per resource group (`BUDGET_PROD`, `BUDGET_PREVIEW`).
+- Google Cloud set-up: optional budgets (`BILLING_ACCOUNT`, `BUDGET`).
+- Runbooks in `docs/runbooks/`: alerts, incident procedure, backups and restore drill; an *Incident* issue template.
+- `restore-drill.yml` opens a restore drill issue every quarter.
+
 ## v0.4.0: template updates without lock-in
 - Client copies are made with Copier (`infra/new-repo.sh`), which records the template version in `.copier-answers.yml`.
 - `infra/update-from-template.sh` brings a newer version into an app repository as a pull request; conflicts show as
