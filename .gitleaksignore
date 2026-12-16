@@ -1,0 +1,4 @@
+# Known false positives, one fingerprint per line (gitleaks prints it). Each needs a reason; a real secret never goes
+# here: revoke it at the provider first, see docs/course/05-security.md.
+# Course exercise text with a made-up password, in the history of the template repository only.
+d9f78b6337c5a7ccdb571565d11574f370a271ac:docs/course/02-checks.md:generic-api-key:40

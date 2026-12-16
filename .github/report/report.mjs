@@ -21,7 +21,8 @@ export function monthRange(month, now = new Date()) {
 
 // "Released by alice: fix prices\nImage: ...\nChanges since: release-6\nRun: https://..."
 export function parseRelease(message) {
-  const line = (k) => (message.match(new RegExp(`^${k}:\\s*(.*)$`, 'm')) || [])[1]?.trim() || '';
+  const PATTERNS = { Image: /^Image:\s*(.*)$/m, 'Changes since': /^Changes since:\s*(.*)$/m, Run: /^Run:\s*(.*)$/m };
+  const line = (k) => (message.match(PATTERNS[k]) || [])[1]?.trim() || '';
   const by = message.match(/^Released by ([^:\n]+):?\s*(.*)$/m);
   return { by: by?.[1]?.trim() || '', reason: by?.[2]?.trim() || '', image: line('Image'), since: line('Changes since'), run: line('Run') };
 }

@@ -136,7 +136,7 @@ jobs:
           PORT: ${{ vars.APP_PORT || '8080' }}
         run: |
           docker run -d --name app -p 8080:"$PORT" -e PORT="$PORT" -e APP_ENV=ci -e APP_VERSION="${GITHUB_SHA::7}" app:ci
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             curl -fsS http://localhost:8080/health && exit 0
             sleep 2
           done

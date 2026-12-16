@@ -4,6 +4,11 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.8.1: the road's own checks on its own changes
+- Findings from the first pull request run of the new version, fixed: unused loop variables and quoting in workflow
+  scripts (actionlint/shellcheck), a regular expression built from a variable (Semgrep), an explicit non-root `USER`
+  in the .NET Dockerfile template (Trivy), and a recorded false positive for a course exercise (`.gitleaksignore`).
+
 ## v0.8.0: evidence for management
 - `report.yml` builds a monthly evidence report from GitHub's own records (release tags, reviews, workflow runs,
   labelled issues), posts it as an issue and keeps the file for 400 days. Run it by hand for any month.

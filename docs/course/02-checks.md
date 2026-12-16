@@ -37,7 +37,9 @@ aimed at AI-written code.
 
 ## Exercises
 
-1. Add a line `const password = "hunter2-very-secret-123"` on a branch. Which check fails? Now remove it in a second
-   commit. Does the check pass? Why not, and what must you do in real life?
+1. On a practice branch, add a line that assigns a made-up password of 20 random letters and digits to a variable
+   called `password`. Which check fails? Now remove it in a second commit. Does the check pass? Why not, and what must
+   you do in real life? (This repository's own history once held such an example: see `.gitleaksignore` for how a
+   known false positive is recorded, with a reason, instead of rewriting history.)
 2. Lower the Node base image in the Dockerfile to an old version. What does the image check say?
 3. Read the AI review comment on any pull request. Find one remark you disagree with, and say why in a reply.
