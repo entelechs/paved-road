@@ -1,0 +1,60 @@
+# Monthly evidence for management and auditors: releases and who approved them, rollbacks, changes and their
+# reviews, check and scan results, incidents, drift and restore drills. Built from GitHub's own records.
+# Opens an issue with the report and keeps the file as a run artifact for 400 days.
+name: Monthly report
+
+on:
+  schedule:
+    - cron: '0 6 1 * *' # the 1st of every month, about the month before
+  workflow_dispatch:
+    inputs:
+      month:
+        description: 'Month to report on, like 2026-11 (empty = last month)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Evidence report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read      # release tags
+      actions: read       # workflow runs and release approvals
+      pull-requests: read # reviews
+      issues: write       # incidents, drift, drills; and the report issue
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: ${{ vars.EGRESS_POLICY || 'audit' }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The report's own tests
+        run: node --test .github/report/report.test.mjs
+      - name: Build the report
+        id: build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MONTH: ${{ inputs.month }}
+        run: |
+          node .github/report/report.mjs > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "title=$(head -1 report.md | sed 's/^# //')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-report
+          path: report.md
+          retention-days: 400
+      - name: Post it as an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TITLE: ${{ steps.build.outputs.title }}
+        run: |
+          gh label create evidence -R "$REPO" --color 5319E7 --force >/dev/null
+          head -c 60000 report.md > body.md
+          gh issue create -R "$REPO" --label evidence --title "$TITLE" --body-file body.md

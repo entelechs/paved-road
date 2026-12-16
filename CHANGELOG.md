@@ -4,6 +4,10 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.8.0: evidence for management
+- `report.yml` builds a monthly evidence report from GitHub's own records (release tags, reviews, workflow runs,
+  labelled issues), posts it as an issue and keeps the file for 400 days. Run it by hand for any month.
+
 ## v0.7.0: infrastructure as code
 - Azure resources are described in `infra/azure-container-apps/preview.bicep` and `prod.bicep`, with the values in
   `settings.env` (committed, no secrets). `apply.sh` deploys them; `WHAT_IF=1` shows what would change.

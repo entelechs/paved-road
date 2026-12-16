@@ -20,6 +20,7 @@ each lesson matches a version tag of this template.
 | Every pull request | `ci.yml` | build, lint, tests; container image built, scanned (Trivy), started; `/health` must answer |
 | | `security.yml` | gitleaks (whole history), Trivy on lock files and Dockerfile, Semgrep (OWASP Top 10), new packages must exist and be older than 14 days |
 | | `ai-review.yml` | review by one or more models of any provider against `CLAUDE.md`, one combined comment |
+| | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label (expand, then contract) |
 | | `preview.yml` | its own preview behind sign-in, test data only, link posted on the PR, deleted when the PR closes |
 | `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the PR branch; write access only; cannot merge or deploy |
 | Merge to main | nothing goes live | PR rules from `infra/github-settings.sh`: approvals, code owners, checks green |
@@ -27,8 +28,8 @@ each lesson matches a version tag of this template.
 | Rollback (button) | `rollback.yml` | traffic back to the previous version, which is still running |
 | Every 15 min | `monitor.yml` | `/health` on production; GitHub issue when it fails |
 | Weekly | `zap.yml`, Dependabot | passive OWASP ZAP scan; dependency updates as normal PRs |
-| On PRs | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label (expand, then contract) |
 | Weekly | `infra-drift.yml` | Azure only: compares Azure with the `.bicep` files and opens an issue on any difference |
+| Monthly | `report.yml` | evidence report as an issue: releases and approvers, rollbacks, reviews, check results, incidents |
 | Quarterly | `restore-drill.yml` | opens an issue: restore the data to a copy and time it |
 
 ## Safety controls
@@ -92,7 +93,7 @@ A VM only when the client wants its own servers or a fixed low price, and has so
 | Code owners | required; the pipeline, hosting and sensitive code need the reviewer named in `CODEOWNERS` |
 | After new commits | approval dropped; the last push must be approved by someone else |
 | Review threads | all resolved |
-| Checks | build/tests, image scan, gitleaks, dependencies, Semgrep, on an up-to-date branch |
+| Checks | build/tests, image scan, gitleaks, dependencies, new packages, database changes, Semgrep, workflow security, on an up-to-date branch |
 | Merging | squash only, linear history, main cannot be force-pushed or deleted, branches deleted after merge |
 | Production | environment `production` from main only; Release/Rollback only by `RELEASE_APPROVERS` |
 
@@ -102,6 +103,10 @@ Rulesets on private repositories need GitHub Team (or higher).
 
 - Workflows, adapters and set-up scripts are syntax-checked; no expressions in shell scripts; all actions hash-pinned. The VM adapter ran a full cycle against stubs (stage,
   check, switch, cleanup, rollback, failed candidate, preview up/down).
+- Since v0.3.0 also checked: the guard and report scripts have unit tests (`node --test`), the dependency guard ran
+  against the real npm, PyPI and NuGet registries, the database guard and the report ran against real git and GitHub
+  data, a Copier copy and update were tested end to end, and both `.bicep` files build and pass the Bicep linter.
 - **Not yet run on a real cloud.** Before the first client: one test repository per provider through the checklist in
   `.github/deploy/README.md`. The Azure and Cloud Run IAP steps are the most likely to need a fix, and the first run
-  of zizmor/actionlint on GitHub may flag details the local checks could not (those tools could not run here).
+  of zizmor/actionlint on GitHub may flag details the local checks could not (those tools could not run here). The
+  Bicep deployment, the what-if filter and the alerts have not met a real subscription yet.
