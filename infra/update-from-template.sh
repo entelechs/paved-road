@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bring the latest paved-road version into this app repository as a pull request. Run it in a clean clone of the
-# app's repository, by someone who can read the template. Nothing changes until the client reviews and merges the PR,
+# app's repository. Nothing changes until the client reviews and merges the PR,
 # which goes through the same checks and code owners as any other change.
 #
 #   ./infra/update-from-template.sh            # to the latest version

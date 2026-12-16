@@ -4,6 +4,10 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.8.3: open source
+- The template is public. Adds `SECURITY.md` (private vulnerability reporting) and `CONTRIBUTING.md`; the README
+  says so. Client copies stay private by default.
+
 ## v0.8.2: more findings from the first CI run
 - The Semgrep step works in its `sh`-only container again; Dependabot waits a week before proposing a release
   (cooldown); `claude.yml` no longer persists checkout credentials and documents why its comment trigger is safe.

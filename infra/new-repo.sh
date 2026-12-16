@@ -33,7 +33,7 @@ if gh api "repos/$NEW_REPO" --silent 2>/dev/null; then
 fi
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-gh auth setup-git >/dev/null   # lets Copier read the private template with your gh login
+gh auth setup-git >/dev/null   # lets Copier read the template with your gh login, also if you use a private fork
 ref=(); [ -n "${TEMPLATE_REF:-}" ] && ref=(--vcs-ref "$TEMPLATE_REF")
 
 echo "== Copying $TEMPLATE into a new working tree"

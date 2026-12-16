@@ -10,6 +10,9 @@ copy in the client's GitHub organisation, owned by the client; pick a provider, 
   (`.github/deploy/README.md`).
 - **No lock-in:** everything runs in the client's GitHub and cloud accounts. Nothing calls back to Entelech.
 
+Open source under the MIT license: use it, change it, sell work built on it. Contributions are welcome
+([CONTRIBUTING.md](CONTRIBUTING.md)); report security issues privately ([SECURITY.md](SECURITY.md)).
+
 New to this? The course in [`docs/course/`](docs/course/README.md) explains every step, with diagrams and exercises;
 each lesson matches a version tag of this template.
 
@@ -61,6 +64,9 @@ The client does. Every app gets its own repository in the **client's** GitHub or
 copy of this template: no fork link, no submodule, no action or script fetched from this repository at run time. The
 MIT license (`LICENSE`) lets the client keep, change and hand over their copy without asking anyone, also after we
 stop working together. We work in their repository as guests, with the rights they give us.
+
+The template itself is public, so anyone (the client's IT, an auditor, another supplier) can read exactly what runs
+in the pipeline before agreeing to it. The client's own copy is private by default: their code stays theirs.
 
 Improvements to the template do not flow into client copies by themselves. Each copy records the template version it
 follows (`.copier-answers.yml`, written by [Copier](https://copier.readthedocs.io)). When a newer version matters for a

@@ -8,6 +8,9 @@ _exclude:
   - copier.yml
   - .git
   - docs/course
+  - SECURITY.md
+  - CONTRIBUTING.md
+  - .gitleaksignore
   - infra/new-repo.sh
   - .github/workflows/template-*.yml
 
