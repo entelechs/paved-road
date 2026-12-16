@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "build": "node --check server.mjs",
-    "start": "node server.mjs"
+    "build": "node --check server.js",
+    "start": "node server.js"
   },
   "license": "MIT"
 }

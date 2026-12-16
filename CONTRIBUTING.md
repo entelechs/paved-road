@@ -15,7 +15,7 @@ brief for AI agents working on the template itself; `AGENTS.md` is written for t
 ## Check your change locally
 
 ```bash
-node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.mjs
+node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.js
 (cd .github/ai-review && npm ci && node --test)
 git ls-files '*.sh' | xargs -n1 bash -n
 az bicep build --file infra/azure-container-apps/prod.bicep --stdout > /dev/null

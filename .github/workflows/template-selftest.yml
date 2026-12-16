@@ -22,8 +22,10 @@ jobs:
           persist-credentials: false
       - name: Unit tests (guards, report, AI review, example app)
         run: |
-          node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.mjs
+          node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.js
           (cd .github/ai-review && npm ci --silent && node --test)
+      - name: The example app uses the Dockerfile template unchanged
+        run: diff <(tail -n +4 templates/Dockerfile.node) <(tail -n +2 examples/hello-node/Dockerfile)
       - name: Shell syntax of every script
         run: |
           git ls-files '*.sh' | while read -r f; do bash -n "$f" && echo "ok  $f"; done

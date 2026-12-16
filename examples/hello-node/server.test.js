@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { handle } from './server.mjs';
+import { handle } from './server.js';
 
 test('GET /health answers 200 with the version', async () => {
   process.env.APP_VERSION = 'abc1234';

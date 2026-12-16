@@ -4,6 +4,19 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.9.1: fixes from the code review
+- Database guard: rollback methods and sections (EF Core `Down()`, Alembic `downgrade()`, Rails `def down`, goose and
+  dbmate down sections) are no longer read as contract steps; `DROP NOT NULL` passes as an expand step.
+- New-package guard: npm aliases check the package really installed; `pyproject.toml` reads only dependency lists
+  (and Poetry and PDM tables), never tool settings or authors; `DEPS_ALLOW` matches NuGet and PyPI names in any case.
+- Azure: `setup.sh` writes `settings.env` only after you confirm, adopts an installation from before v0.7.0 by
+  replacing its hand-made role assignments, and the Bicep declares the Consumption workload profile. The drift check
+  ignores values what-if cannot evaluate before deploying.
+- Cloud Run: the budget step enables its API and no longer stops the set-up when it fails.
+- `github-settings.sh` warns when a repository has no `CODEOWNERS`; `infra/README.md` explains Copier for existing apps.
+- `templates/Dockerfile.node`: the runtime image no longer contains npm, corepack or yarn (35 known vulnerabilities
+  the template CI found), and starts with `node` directly. Change `server.js` to your app's start file.
+
 ## v0.9.0: clarity
 - `AGENTS.md` is the one rules file for every AI tool and the AI review (now its default); `CLAUDE.md` imports it.
 - `docs/pipeline.md`: the guide for teams working in a copy. New copies get their own short `README.md`.
