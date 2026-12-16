@@ -53,7 +53,7 @@ _One sentence: what $APP does and for whom._
 
 ## Working on it
 
-| | |
+| Topic | Where |
 |---|---|
 | How a change goes live | [docs/pipeline.md](docs/pipeline.md): branch, pull request, checks, preview, review, release, rollback |
 | Rules for people and AI agents | [AGENTS.md](AGENTS.md) |

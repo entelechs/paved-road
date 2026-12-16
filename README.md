@@ -48,12 +48,17 @@ would build, as plain GitHub Actions in the team's own accounts:
 
 ## What you get
 
-| | |
+| Feature | What it does |
 |---|---|
-| **Checks on every pull request**<br/>build and tests, image scan, secrets in the history, vulnerable and invented packages, unsafe database changes, OWASP patterns, workflow security, AI review by any model | **Previews**<br/>every pull request gets its own copy of the app, behind company sign-in, on test data, removed when the pull request closes |
-| **Approved, blue/green releases**<br/>approvers only, four eyes, the scanned image by digest, health-checked before it gets traffic, automatic rollback, an immutable `release-<n>` tag | **Running it**<br/>health checks, cloud alerts and budgets, incident and restore runbooks, a weekly drift check of the infrastructure |
-| **Evidence**<br/>a monthly report of releases, approvals, check results and incidents, built from GitHub's own records | **Any provider**<br/>Azure Container Apps, Google Cloud Run, or any Linux VM with Docker. Another provider is one adapter script |
-| **Template updates as pull requests**<br/>each copy records its template version; newer versions arrive as a pull request the team can review or ignore | **A course**<br/>eleven lessons with diagrams and exercises, one per version of the template |
+| **Checks on every pull request** | Tests, image scan, secrets, vulnerable or invented packages, unsafe database changes, OWASP patterns, workflow security and an AI review. |
+| **Previews** | Every pull request gets its own copy of the app, behind company sign-in, on test data. |
+| **Approved releases** | Approvers only, four eyes, blue/green with a health check before traffic, automatic rollback. |
+| **Rollback in seconds** | The previous version keeps running, so one click puts it back. |
+| **Running it** | Health checks, cloud alerts, budgets, runbooks and a weekly infrastructure drift check. |
+| **Evidence** | A monthly report of releases, approvals, checks and incidents, from GitHub's own records. |
+| **Any provider** | Azure Container Apps, Google Cloud Run or any Linux VM with Docker. More via one adapter script. |
+| **Updates as pull requests** | Each copy knows its template version. Newer versions arrive as a pull request, never by themselves. |
+| **A course** | Eleven lessons with diagrams and exercises, one per version of the template. |
 
 ## Quick start
 
@@ -202,10 +207,10 @@ copier.yml            how copies are made and updated (template repository only)
 
 ## Status
 
-| | |
+| Area | State |
 |---|---|
-| ✅ **Tested** | unit tests for every script; the package check against the real npm, PyPI and NuGet registries; a Copier copy and update end to end; both Bicep files build and lint; the example app through the full CI on every template pull request; the VM adapter through a full stubbed cycle |
-| ⏳ **Not yet run on a real cloud** | before the first production client: one test repository per provider through the checklist in [`.github/deploy/README.md`](.github/deploy/README.md). The Azure Bicep deployment and the Cloud Run sign-in steps are the most likely to need a fix |
+| **Tested** | Unit tests for every script, the package check against the real npm, PyPI and NuGet registries, a Copier copy and update, both Bicep files, and the example app through the full CI on every template pull request. |
+| **Not yet run on a real cloud** | Before the first production client: one test repository per provider through the checklist in [`.github/deploy/README.md`](.github/deploy/README.md). The Azure Bicep deployment and the Cloud Run sign-in steps are the most likely to need a fix. |
 
 ## Contributing, security and license
 
