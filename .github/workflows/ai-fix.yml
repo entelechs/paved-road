@@ -86,8 +86,8 @@ jobs:
 
       # The pull request's files are checked out to be READ and edited, never run: Claude has no command tools below,
       # and no step after this executes anything from the checkout. Tests run in the normal CI on the fix commit.
+      # nosemgrep: yaml.github-actions.security.workflow-run-target-code-checkout.workflow-run-target-code-checkout
       - if: steps.pr.outputs.go == 'true'
-        # nosemgrep: yaml.github-actions.security.workflow-run-target-code-checkout.workflow-run-target-code-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
