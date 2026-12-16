@@ -11,8 +11,13 @@
 #   Dockerfile, AGENTS.md, CLAUDE.md, .claude/) and any diff that contains one of this job's secrets
 # - at most AI_FIX_MAX attempts per pull request (default 2), then it asks a person
 # - it never skips, disables or loosens a check: a "fix" that does is refused
-# Needs: the secret ANTHROPIC_API_KEY and the Claude GitHub App on the repository (its commits re-run the checks;
-# commits made with the workflow's own token would not).
+# Needs: the Claude GitHub App on the repository (its commits re-run the checks; commits made with the workflow's own
+# token would not), and a model:
+#   default                 Claude, secret ANTHROPIC_API_KEY
+#   AI_FIX_PROVIDER=kimi    or deepseek, glm, qwen, minimax, openrouter: their Anthropic-compatible endpoint, secret
+#                           AI_FIX_API_KEY, variable AI_FIX_MODEL (the provider's model id)
+#   AI_FIX_PROVIDER=custom  any Anthropic-compatible endpoint (a gateway such as LiteLLM, your own cloud): variable
+#                           AI_FIX_BASE_URL, secret AI_FIX_API_KEY, variable AI_FIX_MODEL
 name: AI fix
 
 on:
@@ -84,6 +89,41 @@ jobs:
           gh run view "$RUN_ID" --repo "$REPO" --log-failed | tail -c 60000 > "$RUNNER_TEMP/ai-fix/failed.log" || true
           cat "$RUNNER_TEMP/ai-fix/failed-jobs.md"
 
+      - name: Which model fixes it
+        id: model
+        if: steps.pr.outputs.go == 'true'
+        env:
+          PROVIDER: ${{ vars.AI_FIX_PROVIDER }}
+          MODEL: ${{ vars.AI_FIX_MODEL }}
+          BASE_URL: ${{ vars.AI_FIX_BASE_URL }}
+        run: |
+          # Anthropic-compatible endpoints: Claude Code talks to them as it talks to Claude
+          case "${PROVIDER:-anthropic}" in
+            anthropic|claude) url="" ;;
+            kimi|moonshot) url=https://api.moonshot.ai/anthropic ;;
+            deepseek) url=https://api.deepseek.com/anthropic ;;
+            glm|zai) url=https://api.z.ai/api/anthropic ;;
+            qwen) url=https://dashscope-intl.aliyuncs.com/apps/anthropic ;;
+            minimax) url=https://api.minimax.io/anthropic ;;
+            openrouter) url=https://openrouter.ai/api ;;
+            custom) url="" ;;
+            *) echo "::error::AI_FIX_PROVIDER=$PROVIDER is not known. Use anthropic, kimi, deepseek, glm, qwen, minimax, openrouter or custom."; exit 1 ;;
+          esac
+          [ -n "$BASE_URL" ] && url=$BASE_URL   # a region or your own gateway
+          if [ "${PROVIDER:-anthropic}" != anthropic ] && [ "$PROVIDER" != claude ]; then
+            [ -n "$url" ] || { echo "::error::Set the variable AI_FIX_BASE_URL for AI_FIX_PROVIDER=custom."; exit 1; }
+            [ -n "$MODEL" ] || { echo "::error::Set the variable AI_FIX_MODEL to the model id at $PROVIDER."; exit 1; }
+            # every model slot of Claude Code points at the chosen model, so no request goes to a model the provider lacks
+            settings=$(jq -nc --arg u "$url" --arg m "$MODEL" '{env: {ANTHROPIC_BASE_URL: $u, ANTHROPIC_MODEL: $m,
+              ANTHROPIC_DEFAULT_OPUS_MODEL: $m, ANTHROPIC_DEFAULT_SONNET_MODEL: $m, ANTHROPIC_DEFAULT_HAIKU_MODEL: $m,
+              ANTHROPIC_SMALL_FAST_MODEL: $m, CLAUDE_CODE_SUBAGENT_MODEL: $m}}')
+            args="--model $MODEL"
+          else
+            settings='{}'; args=${MODEL:+--model $MODEL}
+          fi
+          { echo "settings=$settings"; echo "args=$args"; echo "name=${PROVIDER:-anthropic}${MODEL:+ · $MODEL}"; } >> "$GITHUB_OUTPUT"
+          echo "AI fix with: ${PROVIDER:-anthropic} ${MODEL:-(default model)} ${url:+at $url}"
+
       # The pull request's files are checked out to be READ and edited, never run: Claude has no command tools below,
       # and no step after this executes anything from the checkout. Tests run in the normal CI on the fix commit.
       # nosemgrep: yaml.github-actions.security.workflow-run-target-code-checkout.workflow-run-target-code-checkout
@@ -99,9 +139,12 @@ jobs:
         if: steps.pr.outputs.go == 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Claude's key, or the chosen provider's key (sent the same way to its Anthropic-compatible endpoint)
+          anthropic_api_key: ${{ secrets.AI_FIX_API_KEY || secrets.ANTHROPIC_API_KEY }}
+          settings: ${{ steps.model.outputs.settings }}
           claude_args: |
             --max-turns 40
+            ${{ steps.model.outputs.args }}
             --allowedTools Read,Edit,Write,Glob,Grep
             --disallowedTools Bash,WebFetch,WebSearch
           prompt: |
@@ -135,6 +178,8 @@ jobs:
           ATTEMPT: ${{ steps.pr.outputs.attempt }}
           APP_TOKEN: ${{ steps.claude.outputs.github_token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # only to make sure the fix does not contain it
+          AI_FIX_API_KEY: ${{ secrets.AI_FIX_API_KEY }}       # idem
+          MODEL_NAME: ${{ steps.model.outputs.name }}
         run: |
           report=ai-fix-report.json
           comment() { gh pr comment "$PR" --repo "$REPO" --body "$1"; }
@@ -165,7 +210,7 @@ jobs:
             exit 1
           fi
           git add -A
-          for s in "$ANTHROPIC_API_KEY" "$APP_TOKEN" "$GH_TOKEN"; do
+          for s in "$ANTHROPIC_API_KEY" "$AI_FIX_API_KEY" "$APP_TOKEN" "$GH_TOKEN"; do
             if [ -n "$s" ] && git diff --cached | grep -qF -- "$s"; then
               comment "🛠️ **AI fix refused:** the proposed change contained a credential of this job. Nothing was pushed. A person needs to look: $RUN_URL"
               exit 1
@@ -184,12 +229,13 @@ jobs:
           $(jq -r .cause "$r")
 
           AI-Fix-Attempt: $ATTEMPT
+          AI-Fix-Model: $MODEL_NAME
           Failed-Run: $RUN_URL
           MSG
           git push -q "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${BRANCH}"
           sha=$(git rev-parse --short HEAD)
 
-          comment "🛠️ **AI fix · $RUN_NAME · commit \`$sha\`** (attempt $ATTEMPT of $MAX)
+          comment "🛠️ **AI fix · $RUN_NAME · commit \`$sha\`** (attempt $ATTEMPT of $MAX, by $MODEL_NAME)
 
           $body_common
 

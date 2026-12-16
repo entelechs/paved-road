@@ -4,6 +4,15 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.12.0: any AI model
+- AI review and overview: named providers **Kimi (Moonshot), DeepSeek, GLM (Z.ai), Qwen, MiniMax, Grok (xAI), Groq,
+  OpenRouter, Together and Fireworks**, each with its own key, so several review side by side next to Claude, GPT,
+  Gemini, Mistral, Azure and self-hosted models. `<PREFIX>_BASE_URL` changes the region. Answers of reasoning models
+  (thinking before the JSON) are handled.
+- AI fix: `AI_FIX_PROVIDER` = `kimi`, `deepseek`, `glm`, `qwen`, `minimax`, `openrouter` or `custom` runs the fix with
+  that provider's Anthropic-compatible endpoint (secret `AI_FIX_API_KEY`, variable `AI_FIX_MODEL`). The comment and
+  the commit name the model.
+
 ## v0.11.0: apps on platforms, a change overview, and AI fixes
 - **Change overview:** the AI review comment now opens with what the pull request changes, in plain language: what
   changes for users, which parts, what could go wrong, how to test it on the preview. Any model in `AI_REVIEW_MODELS`.

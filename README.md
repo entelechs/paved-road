@@ -52,7 +52,8 @@ would build, as plain GitHub Actions in the team's own accounts:
 |---|---|
 | **Checks on every pull request** | Tests, image scan, secrets, vulnerable or invented packages, unsafe database changes, OWASP patterns, workflow security and an AI review. |
 | **An overview of every change** | In plain language: what changes for users, which parts, what could go wrong, how to test it on the preview. For the person who approves. |
-| **Failing checks fixed by AI** | When a check fails, Claude finds the cause, pushes one fix and explains what went wrong, why, and what it changed. Pipeline files are off limits; a person still approves. |
+| **Failing checks fixed by AI** | When a check fails, the AI finds the cause, pushes one fix and explains what went wrong, why, and what it changed. Pipeline files are off limits; a person still approves. |
+| **Any AI model** | Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, Mistral, Azure, OpenRouter or your own self-hosted model, several side by side. No lock-in to one AI vendor. |
 | **Previews** | Every pull request gets its own copy of the app, behind company sign-in, on test data. |
 | **Approved releases** | Approvers only, four eyes, blue/green with a health check before traffic, automatic rollback. |
 | **Rollback in seconds** | The previous version keeps running, so one click puts it back. |
@@ -134,8 +135,8 @@ flowchart TB
 | Every pull request | `ci.yml` | build, lint, tests; the container image is built, scanned, started and must answer `/health` (websites: built and scanned for secrets) |
 | | `security.yml` | secrets in the whole history, vulnerable dependencies, new packages exist and are 14+ days old, Semgrep, workflow security |
 | | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label |
-| | `ai-review.yml` | review by one or more models of any provider against `AGENTS.md`: an overview of the change and the findings, in one comment |
-| A check fails on a pull request | `ai-fix.yml` | Claude fixes the cause and explains it in a comment; at most two attempts; never pipeline files (`AI_FIX=true`) |
+| | `ai-review.yml` | review by one or more models of any provider (Claude, GPT, Gemini, Kimi, DeepSeek, ...) against `AGENTS.md`: an overview of the change and the findings, in one comment |
+| A check fails on a pull request | `ai-fix.yml` | Claude, or another model such as Kimi or DeepSeek, fixes the cause and explains it in a comment; at most two attempts; never pipeline files (`AI_FIX=true`) |
 | | `preview.yml` | its own preview behind sign-in, link on the pull request, removed when it closes |
 | `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the pull request branch; cannot merge or deploy |
 | Release button | `release.yml` | approvers only, four eyes, checks again, blue/green switch, automatic rollback, `release-<n>` tag |
@@ -211,7 +212,7 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 | When something is wrong | [`docs/runbooks/`](docs/runbooks/README.md): incidents, alerts, restores, database changes |
 | Hosting on a platform | [`infra/vercel/`](infra/vercel/README.md), [`infra/cloudflare-pages/`](infra/cloudflare-pages/README.md), [`infra/render/`](infra/render/README.md), [`infra/fly/`](infra/fly/README.md): checklists, 10 to 15 minutes |
 | Adding a cloud provider | [`.github/deploy/README.md`](.github/deploy/README.md): the eleven-command adapter contract |
-| AI review with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, self-hosted |
+| AI review and fix with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, self-hosted |
 | Laptop policy for Claude Code | [`templates/claude/README.md`](templates/claude/README.md) |
 | The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node), [`examples/hello-site`](examples/hello-site) |
 

@@ -68,8 +68,20 @@ The rules are enforced by the workflow, not by asking the model nicely:
 
 ## Turning it on
 
-1. Secret `ANTHROPIC_API_KEY`; install the Claude GitHub App on the repository (its commits re-run the checks).
-2. Repository variable `AI_FIX` = `true`.
+1. Install the Claude GitHub App on the repository (its commits re-run the checks).
+2. A model: secret `ANTHROPIC_API_KEY` for Claude, or `AI_FIX_PROVIDER` (`kimi`, `deepseek`, `glm`, `qwen`, `minimax`,
+   `openrouter`, `custom`) with secret `AI_FIX_API_KEY` and variable `AI_FIX_MODEL`.
+3. Repository variable `AI_FIX` = `true`.
+
+## Any model, no lock-in
+
+Both halves work with other models. The **overview and review** take any mix in `AI_REVIEW_MODELS`, e.g. Claude, Kimi
+and DeepSeek side by side: different families miss different things, and agreement between them is the strongest
+signal. The **fix** runs Claude Code, which can talk to any provider with an Anthropic-compatible endpoint (Kimi,
+DeepSeek, GLM, Qwen, MiniMax, OpenRouter, your own gateway). The guardrails do not depend on the model: they are in the
+workflow.
+
+Before you add a provider for client code, check where it processes data and whether it trains on API data.
 
 ## Exercises
 

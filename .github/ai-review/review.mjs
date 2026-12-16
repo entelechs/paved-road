@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
   parseModelSpec, parseDiff, renderDiff, commentableFromPatches, cluster, snapLine, clusterBody, shouldFail,
-  SEVERITY_ICON,
+  SEVERITY_ICON, resolveCompatible, extractJson, COMPATIBLE_PRESETS, PROVIDER_ALIASES,
 } from './lib.mjs';
 
 const Finding = z.object({
@@ -64,25 +64,26 @@ const PROVIDERS = {
   mistral: { pkg: '@ai-sdk/mistral', create: 'createMistral', env: ['MISTRAL_API_KEY'] },
   // Azure OpenAI / Azure AI Foundry: the "model" is your deployment name
   azure: { pkg: '@ai-sdk/azure', create: 'createAzure', env: ['AZURE_API_KEY', 'AZURE_RESOURCE_NAME'] },
-  // Anything that speaks the OpenAI API: OpenRouter, Groq, Together, DeepSeek, vLLM, Ollama, LM Studio, a model in your own cloud
-  compatible: { pkg: '@ai-sdk/openai-compatible', create: 'createOpenAICompatible', env: ['OPENAI_COMPATIBLE_BASE_URL'] },
+  // Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, Together, Fireworks: see COMPATIBLE_PRESETS in lib.mjs.
+  // "compatible" is any other OpenAI-style endpoint: vLLM, Ollama, LM Studio, a model in your own cloud.
 };
 
 async function languageModel(spec) {
   const { provider, model } = parseModelSpec(spec);
+  const c = resolveCompatible(provider, process.env);
+  if (c) {
+    if (c.missing.length) throw new Error(`Provider "${provider}" needs ${c.missing.join(', ')} (add as repository secret)`);
+    const { createOpenAICompatible } = await import('@ai-sdk/openai-compatible');
+    return createOpenAICompatible({ name: c.provider, baseURL: c.baseURL, apiKey: c.apiKey, supportsStructuredOutputs: c.structured })(model);
+  }
   const p = PROVIDERS[provider];
-  if (!p) throw new Error(`Unknown provider "${provider}". Use one of: ${Object.keys(PROVIDERS).join(', ')}`);
+  if (!p) {
+    const all = [...Object.keys(PROVIDERS), ...Object.keys(COMPATIBLE_PRESETS), ...Object.keys(PROVIDER_ALIASES), 'compatible'];
+    throw new Error(`Unknown provider "${provider}". Use one of: ${all.join(', ')}`);
+  }
   const missing = p.env.filter((k) => !process.env[k]);
   if (missing.length) throw new Error(`Provider "${provider}" needs ${missing.join(', ')} (add as repository secret)`);
   const mod = await import(p.pkg);
-  if (provider === 'compatible') {
-    return mod.createOpenAICompatible({
-      name: 'compatible',
-      baseURL: process.env.OPENAI_COMPATIBLE_BASE_URL,
-      apiKey: process.env.OPENAI_COMPATIBLE_API_KEY || undefined,
-      supportsStructuredOutputs: process.env.OPENAI_COMPATIBLE_STRUCTURED !== 'false',
-    })(model);
-  }
   return mod[p.create]()(model);
 }
 
@@ -116,8 +117,7 @@ async function review({ model: spec, diff: diffFile, out, standards: standardsFi
           prompt: `${prompt}\n\nAnswer with ONLY a JSON object of this shape, no prose, no code fences:\n` +
             `{"overview":{"change":"...","parts":[{"area":"...","what":"..."}],"risks":["..."],"test":"..."},"verdict":"approve|changes","summary":"...","findings":[{"path":"...","line":1,"severity":"blocker|major|minor","title":"...","detail":"...","suggestion":"optional"}]}`,
         });
-        const json = r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1);
-        const check = Review.safeParse(JSON.parse(json));
+        const check = Review.safeParse(extractJson(r.text));
         if (!check.success) {
           throw new Error(`Invalid review format: ${check.error.message} (structured output also failed: ${structuredErr.message})`, { cause: structuredErr });
         }

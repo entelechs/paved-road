@@ -133,3 +133,55 @@ export function shouldFail(clusters, policy = 'none', minAgree = 1) {
   // count only the models that themselves called it a blocker, not models that merely noticed the same lines
   return clusters.some((c) => new Set(c.items.filter((i) => i.severity === 'blocker').map((i) => i.model)).size >= minAgree);
 }
+
+/**
+ * Providers that speak the OpenAI API at a known address. Each has its own key, so several can review side by side
+ * (e.g. Kimi and DeepSeek next to Claude). <PREFIX>_BASE_URL overrides the address, e.g. a China or US region.
+ * Model ids change often: they are not listed here, take them from the provider's model list.
+ */
+export const COMPATIBLE_PRESETS = {
+  moonshot: { name: 'Moonshot (Kimi)', prefix: 'MOONSHOT', baseURL: 'https://api.moonshot.ai/v1' },
+  deepseek: { name: 'DeepSeek', prefix: 'DEEPSEEK', baseURL: 'https://api.deepseek.com/v1' },
+  zai: { name: 'Z.ai (GLM)', prefix: 'ZAI', baseURL: 'https://api.z.ai/api/paas/v4' },
+  qwen: { name: 'Alibaba Model Studio (Qwen)', prefix: 'DASHSCOPE', baseURL: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' },
+  minimax: { name: 'MiniMax', prefix: 'MINIMAX', baseURL: 'https://api.minimax.io/v1' },
+  xai: { name: 'xAI (Grok)', prefix: 'XAI', baseURL: 'https://api.x.ai/v1' },
+  groq: { name: 'Groq', prefix: 'GROQ', baseURL: 'https://api.groq.com/openai/v1' },
+  openrouter: { name: 'OpenRouter (many models, one key)', prefix: 'OPENROUTER', baseURL: 'https://openrouter.ai/api/v1' },
+  together: { name: 'Together AI', prefix: 'TOGETHER', baseURL: 'https://api.together.xyz/v1' },
+  fireworks: { name: 'Fireworks AI', prefix: 'FIREWORKS', baseURL: 'https://api.fireworks.ai/inference/v1' },
+};
+/** Friendlier names people type. */
+export const PROVIDER_ALIASES = { kimi: 'moonshot', glm: 'zai', grok: 'xai', dashscope: 'qwen', alibaba: 'qwen' };
+
+/**
+ * provider → how to reach it, from the environment. Pure, so it is testable without a network.
+ * Returns { kind: 'native' | 'compatible', provider, baseURL?, apiKey?, structured?, missing: [names] }.
+ */
+export function resolveCompatible(provider, env = {}) {
+  const p = PROVIDER_ALIASES[provider] ?? provider;
+  if (p === 'compatible') {
+    const missing = env.OPENAI_COMPATIBLE_BASE_URL ? [] : ['OPENAI_COMPATIBLE_BASE_URL'];
+    return {
+      kind: 'compatible', provider: p, baseURL: env.OPENAI_COMPATIBLE_BASE_URL, apiKey: env.OPENAI_COMPATIBLE_API_KEY || undefined,
+      structured: env.OPENAI_COMPATIBLE_STRUCTURED !== 'false', missing,
+    };
+  }
+  const preset = COMPATIBLE_PRESETS[p];
+  if (!preset) return null;
+  const key = env[`${preset.prefix}_API_KEY`];
+  return {
+    kind: 'compatible', provider: p, baseURL: env[`${preset.prefix}_BASE_URL`] || preset.baseURL, apiKey: key,
+    // most of these accept JSON mode but not strict JSON schemas; the reviewer validates the JSON itself
+    structured: env[`${preset.prefix}_STRUCTURED`] === 'true',
+    missing: key ? [] : [`${preset.prefix}_API_KEY`],
+  };
+}
+
+/** Reasoning models (DeepSeek R-series, Kimi thinking, Qwen QwQ) may put their thinking before the answer. */
+export function extractJson(text) {
+  const t = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?/gi, '');
+  const start = t.indexOf('{'), end = t.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('No JSON object in the answer');
+  return JSON.parse(t.slice(start, end + 1));
+}

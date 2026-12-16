@@ -102,9 +102,10 @@ are most likely to change:
 | `MIN_AGE_DAYS` | `14` | minimum age of a new package |
 | `DEPS_ALLOW` | none | your own packages that skip the age check, e.g. `@acme/*` |
 | `PRODUCTION_URL` | none | set once live: starts monitoring and the weekly scan |
-| `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, e.g. `anthropic:claude-opus-5-5` |
-| `AI_FIX` | off | `true`: Claude fixes failing checks on pull requests (needs `ANTHROPIC_API_KEY` and the Claude GitHub App) |
+| `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, one per line: Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, self-hosted (`.github/ai-review/README.md`) |
+| `AI_FIX` | off | `true`: failing checks on pull requests are fixed automatically (needs the Claude GitHub App and a model key) |
 | `AI_FIX_MAX` | `2` | automatic fix attempts per pull request before it asks a person |
+| `AI_FIX_PROVIDER`, `AI_FIX_MODEL` | Claude | another model for the fix: `kimi`, `deepseek`, `glm`, `qwen`, `minimax`, `openrouter` or `custom`, with secret `AI_FIX_API_KEY` |
 | `PREVIEWS` | pipeline | `platform`: the platform's own Git integration makes previews; `off`: no previews |
 | `DEPLOY_KIND` | the adapter's default | e.g. `source` on Vercel for a full Next.js app that Vercel builds |
 
