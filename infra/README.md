@@ -23,5 +23,10 @@ flowchart LR
   F -.newer template.-> U[update-from-template.sh]
 ```
 
+**Adding the road to an existing app:** run Copier into its repository, on a branch:
+`copier copy --vcs-ref <latest v* tag> gh:entelechs/paved-road .` It asks the same questions as `new-repo.sh`, fills
+in `.github/CODEOWNERS`, and records the version, so later updates work. Then `github-settings.sh` and a provider.
+Copying the files by hand misses `CODEOWNERS`, which Copier writes from a template.
+
 Each set-up script lists at the top exactly what it creates, and prints the GitHub variables to set (or sets them with
 `SET_GH_VARS=1`). Read it before you run it.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time Azure set-up for DEPLOY_TARGET=azure-container-apps, in the client's own tenant and subscription.
 # Run as Owner of the subscription; step 4 also needs an Entra Privileged Role Administrator (or Global Administrator).
-# Safe to run again. Read it first: every resource it makes is listed here or in the .bicep files, nothing else.
+# Safe to run again, also on an app set up before v0.7.0 (it adopts the existing resources). Read it first: every resource it makes is listed here or in the .bicep files, nothing else.
 #
 #   GH_REPO=<org>/<repo> APP_NAME=shop ALERT_EMAIL=it@client.example LOCATION=westeurope ./infra/azure-container-apps/setup.sh
 #
@@ -23,11 +23,24 @@ TENANT=$(az account show --query tenantId -o tsv)
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
 say "1. Settings (settings.env)"
-if [ ! -f "$HERE/settings.env" ]; then
+if [ -f "$HERE/settings.env" ]; then
+  asked=("${GH_REPO:-}" "${APP_NAME:-}" "${ALERT_EMAIL:-}")
+  # shellcheck source=/dev/null
+  . "$HERE/settings.env"
+  # an existing settings.env wins; say so when the command line asks for something else
+  i=0
+  for k in GH_REPO APP_NAME ALERT_EMAIL; do
+    want=${asked[$i]}; i=$((i + 1))
+    if [ -n "$want" ] && [ "$want" != "${!k}" ]; then
+      echo "  note: settings.env has $k=${!k}, not $want. Edit settings.env to change it, or answer N."
+    fi
+  done
+  NEW_SETTINGS=
+else
   : "${GH_REPO:?set GH_REPO=owner/repo}"
   : "${APP_NAME:?set APP_NAME (lowercase letters, digits, dashes)}"
   : "${ALERT_EMAIL:?set ALERT_EMAIL (who gets alerts and budget mails; a shared mailbox is best)}"
-  cat > "$HERE/settings.env" <<SETTINGS
+  NEW_SETTINGS=$(cat <<SETTINGS
 # The Azure infrastructure's settings, read by apply.sh and the drift check. No secrets: commit it, and change it
 # only through a pull request, then run apply.sh.
 APP_NAME=$APP_NAME
@@ -40,21 +53,40 @@ LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-90}
 PREVIEW_LOG_RETENTION_DAYS=${PREVIEW_LOG_RETENTION_DAYS:-30}
 BUDGET_START=$(date -u +%Y-%m-01)
 SETTINGS
-  echo "  written; commit it."
+)
 fi
-# shellcheck source=/dev/null
-. "$HERE/settings.env"
 RG_PROD=rg-$APP_NAME-prod
 RG_PREV=rg-$APP_NAME-preview
-cat "$HERE/settings.env" | grep -v '^#' | sed 's/^/  /'
+{ [ -n "$NEW_SETTINGS" ] && echo "$NEW_SETTINGS" || cat "$HERE/settings.env"; } | grep -v '^#' | sed 's/^/  /'
 say "Subscription $SUB, tenant $TENANT"
 read -r -p "Continue? [y/N] " ok; [ "$ok" = y ] || exit 1
+if [ -n "$NEW_SETTINGS" ]; then
+  echo "$NEW_SETTINGS" > "$HERE/settings.env"
+  echo "  settings.env written; commit it."
+fi
 az extension add --name containerapp --upgrade --only-show-errors
 for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.ContainerRegistry Microsoft.Insights Microsoft.Consumption; do
   az provider register -n "$ns" --wait
 done
 
 say "2. Infrastructure from the .bicep files"
+# An installation from before v0.7.0 made its role assignments by hand, under random names. The .bicep files declare
+# the same ones under fixed names, which Azure refuses as duplicates. Remove the old ones once; apply.sh recreates them
+# a moment later (the identities briefly have no rights; run this outside a release).
+if ! az deployment group show -g "$RG_PROD" -n prod --query id -o tsv >/dev/null 2>&1; then
+  for spec in "$RG_PROD id-$APP_NAME-gh-release" "$RG_PROD id-$APP_NAME-pull-prod" \
+              "$RG_PREV id-$APP_NAME-gh-preview" "$RG_PREV id-$APP_NAME-pull-preview"; do
+    set -- $spec
+    pid=$(az identity show -g "$1" -n "$2" --query principalId -o tsv 2>/dev/null || true)
+    [ -n "$pid" ] || continue
+    ids=$(az role assignment list --assignee "$pid" --all \
+      --query "[?roleDefinitionName=='Contributor' || starts_with(roleDefinitionName, 'Acr')].id" -o tsv)
+    if [ -n "$ids" ]; then
+      echo "  adopting $2: removing $(echo "$ids" | wc -l | tr -d ' ') hand-made role assignment(s)"
+      echo "$ids" | xargs az role assignment delete --ids
+    fi
+  done
+fi
 "$HERE/apply.sh"
 ACR=$(az deployment group show -g "$RG_PROD" -n prod --query properties.outputs.acrName.value -o tsv)
 PULL_PROD_ID=$(az deployment group show -g "$RG_PROD" -n prod --query properties.outputs.pullIdentityId.value -o tsv)

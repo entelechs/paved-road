@@ -80,6 +80,11 @@ gh label create incident --repo "$GH_REPO" --force --color D93F0B --description 
 gh label create drift --repo "$GH_REPO" --force --color FBCA04 --description "Cloud differs from the infrastructure files" >/dev/null
 gh label create restore-drill --repo "$GH_REPO" --force --color 0E8A16 --description "Quarterly restore drill" >/dev/null
 
+if ! gh api "repos/$GH_REPO/contents/.github/CODEOWNERS" --silent 2>/dev/null; then
+  echo "::warning:: $GH_REPO has no .github/CODEOWNERS: code-owner review then protects nothing. Make the repository"
+  echo "  with new-repo.sh, or for an existing app run Copier into it (infra/README.md), which writes it."
+fi
+
 say "Done. Check by hand:"
 cat <<EOF
   - .github/CODEOWNERS has real logins (placeholders block every merge: nobody can approve as @CLIENT-OWNER).

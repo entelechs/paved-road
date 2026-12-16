@@ -72,10 +72,12 @@ PROD_URL=$(gcloud run services describe "$APP_NAME" --project "$PROJECT_PROD" --
 
 if [ -n "${BILLING_ACCOUNT:-}" ]; then
   say "4. Monthly budgets (mail to the billing admins at 80% and 100%)"
+  gcloud services enable billingbudgets.googleapis.com --project "$PROJECT_PROD" >&2
   for p in $(printf '%s\n' "$PROJECT_PROD" "$PROJECT_PREVIEW" | sort -u); do
-    gcloud billing budgets create --billing-account "$BILLING_ACCOUNT" --display-name "budget-$p" \
-      --budget-amount "${BUDGET:-200}" --filter-projects "projects/$p" \
-      --threshold-rule percent=0.8 --threshold-rule percent=1.0 >/dev/null
+    gcloud billing budgets create --billing-account "$BILLING_ACCOUNT" --billing-project "$PROJECT_PROD" \
+      --display-name "budget-$p" --budget-amount "${BUDGET:-200}" --filter-projects "projects/$p" \
+      --threshold-rule percent=0.8 --threshold-rule percent=1.0 >/dev/null \
+      || echo "  warning: budget for $p not created (needs Billing Account Costs Manager); add it by hand" >&2
   done
 else
   say "4. Budgets skipped: set BILLING_ACCOUNT (and BUDGET) to create them"

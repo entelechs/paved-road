@@ -23,8 +23,9 @@ drift=0
 
 common=(appName="$APP_NAME" ghRepo="$GH_REPO" alertEmail="$ALERT_EMAIL" budgetStartDate="$BUDGET_START" location="$LOCATION")
 
-# what-if, reduced to the changes that matter. The Log Analytics shared key is never returned by Azure, so it always
-# looks changed; that one is left out.
+# what-if, reduced to the changes that matter. Left out: the Log Analytics shared key (Azure never returns it, so it
+# always looks changed) and values what-if cannot work out before deploying, which it shows as the template
+# expression itself ("[reference(...)]", for example a role assignment's principalId).
 whatif() { # whatif RESOURCE_GROUP NAME FILE PARAMS...
   local rg=$1 name=$2 file=$3; shift 3
   local json changes
@@ -33,8 +34,9 @@ whatif() { # whatif RESOURCE_GROUP NAME FILE PARAMS...
     .changes[]
     | select(.changeType != "NoChange" and .changeType != "Ignore")
     | select(.changeType != "Modify" or
-        ([.delta[]? | .. | objects | select(has("path") and ((.children // []) | length) == 0) | .path
-          | select(test("sharedKey") | not)] | length) > 0)
+        ([.delta[]? | .. | objects | select(has("path") and ((.children // []) | length) == 0)
+          | select((.path | test("sharedKey")) | not)
+          | select(((.after // "") | tostring | test("^\\[(reference|listKeys|list)\\(")) | not)] | length) > 0)
     | "\(.changeType)\t\(.resourceId | split("/providers/")[-1])"' <<<"$json")
   if [ -n "$changes" ]; then
     echo "$rg: would change"; printf '  %s\n' "$changes"; drift=1

@@ -46,6 +46,8 @@ resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: 'cae-${appName}-prod'
   location: location
   properties: {
+    // the profile `az containerapp env create` has made by default since 2024; declared so the files match it
+    workloadProfiles: [ { name: 'Consumption', workloadProfileType: 'Consumption' } ]
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: { customerId: law.properties.customerId, sharedKey: law.listKeys().primarySharedKey }
