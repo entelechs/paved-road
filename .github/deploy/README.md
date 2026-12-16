@@ -8,11 +8,32 @@ variable `DEPLOY_TARGET`. Switching provider = another adapter + its set-up scri
 | `azure-container-apps` | Azure Container Apps | Entra ID (Easy Auth) | revisions + traffic weights | `infra/azure-container-apps/setup.sh` |
 | `google-cloud-run` | Google Cloud Run | IAP (Google/Workspace accounts) | `--no-traffic` revisions + tags | `infra/google-cloud-run/setup.sh` |
 | `vm-docker` | any Linux VM with Docker + Caddy, over SSH (Hetzner, DigitalOcean, Azure/AWS VM, on-premises) | Caddy `forward_auth` (e.g. oauth2-proxy) | one container per release, Caddy switch | `infra/vm-docker/bootstrap.sh` |
+| `vercel` | Vercel, static sites | Vercel Authentication | production deployment without the domain, then `vercel promote` | `infra/vercel/README.md` |
+| `cloudflare-pages` | Cloudflare Pages, static sites | Cloudflare Access | a `release-candidate` branch deployment, then the same files to `main` | `infra/cloudflare-pages/README.md` |
+| `render` | Render, apps in a container (image-backed web service) | none (public; or `PREVIEWS=off`) | Render deploys the digest and switches after `/health` | `infra/render/README.md` |
+| `fly` | Fly.io, apps in a container | none (public; or `PREVIEWS=off`) | `fly deploy --strategy bluegreen` | `infra/fly/README.md` |
+
+## Containers and sites
+
+Each adapter folder has a file `kind` that lists what it can deploy, the default first (missing = `container`). The
+variable `DEPLOY_KIND` picks another one the adapter lists. `build.sh` builds it in a job without credentials:
+
+| Kind | What `build.sh` makes | Used by |
+|---|---|---|
+| `container` | the image `app:local`, scanned and pushed by digest | Azure, Cloud Run, VM, Render, Fly.io |
+| `site` | static files in `build/site`, plus `version.json` with the commit | Vercel, Cloudflare Pages |
+| `source` | the committed files of `APP_DIR` in `build/source`; the platform builds them with its own settings | Vercel (`DEPLOY_KIND=source`) |
+
+Platforms that switch traffic during `stage` themselves (Render, Fly.io) record the live version first, do nothing in
+`promote`, and go back to `LIVE` in `discard` when the checks after the switch fail. `kind.sh health-path` tells the checks where the version is: `/health` for
+containers, `/version.json` for sites (override with the variable `HEALTH_PATH`). For a site adapter, `push` returns the
+folder and `IMAGE` is that folder in every later command.
 
 ## The contract
 
 Every adapter is one file, `<target>/adapter.sh`, that defines these bash functions. `lib.sh` gives it `var NAME`,
-`need NAME`, `out key value`, `log`, `die`, `wait_health URL`, and `$APP`, `$PORT`, `$PREVIEW_NAME`.
+`need NAME`, `out key value`, `log`, `die`, `wait_health URL`, and `$APP`, `$PORT`, `$PREVIEW_NAME`, `$HEALTH_PATH`.
+An adapter whose previews are protected sets `HEALTH_CURL_ARGS` (for example a bypass header) for the checks.
 
 | Command | Input (env) | Output (`out`) | Must |
 |---|---|---|---|
@@ -35,13 +56,15 @@ The app side of the contract is in `templates/health.md`: a container on `$PORT`
 - Variables: `toJSON(vars)` reaches the adapter as `VARS_JSON`; read them with `var`/`need`. Put provider settings in
   the GitHub **environments** `preview` and `production` (environment values win over repository values), so the
   preview job never sees production settings.
-- Secrets are passed by name only. The workflows pass `SSH_PRIVATE_KEY`, `PREVIEW_AUTH_CLIENT_SECRET` and
-  `DEPLOY_TOKEN` (a generic API token for providers that use one). A new secret = one line in the workflows' `env:`.
+- Secrets are passed by name only. The workflows pass `SSH_PRIVATE_KEY`, `PREVIEW_AUTH_CLIENT_SECRET`,
+  `DEPLOY_TOKEN` (a generic API token for providers that use one), `REGISTRY_PASSWORD` (push to an outside registry)
+  and `PROTECTION_BYPASS_SECRET` (lets the checks past preview protection). A new secret = one line in the workflows' `env:`.
 - Cloud logins are OIDC (`.github/actions/provider-login`): no cloud passwords in GitHub.
 
-## Adding a provider (e.g. Fly.io, DigitalOcean App Platform, AWS, Kubernetes)
+## Adding a provider (e.g. Netlify, Fly.io, DigitalOcean App Platform, AWS, Kubernetes)
 
-1. `cp -r vm-docker my-target` and implement the eleven commands for it. Keep the rules above: stage without
+1. Copy the closest adapter (`vm-docker` for containers, `vercel` for sites) and implement the eleven commands. For
+   a site platform, keep the file `kind` with `site`. Extend `test/platform-adapters.sh` with a stubbed full cycle. Keep the rules above: stage without
    traffic, the previous version stays running, idempotent preview commands, nothing from the PR is executed.
 2. If its login is an action (OIDC), add a conditional step to `.github/actions/provider-login/action.yml`. If it
    uses a token, read `$DEPLOY_TOKEN`.

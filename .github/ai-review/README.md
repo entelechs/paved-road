@@ -6,7 +6,9 @@ then one job merges the results into a single GitHub review:
 
 - inline comments on the changed lines, with severity (🔴 blocker, 🟠 major, 🟡 minor) and a suggested fix;
 - under each comment, **how many models raised it**: independent agreement is the strongest signal you get;
-- one summary comment with a table per model (verdict, number of findings, summary), updated on every push.
+- one summary comment, updated on every push. It opens with **what this pull request changes**, in plain language
+  for the person who approves the release: what changes for users, which parts, what could go wrong in production,
+  and how to test it on the preview. Then a table per model (verdict, number of findings, summary).
 
 Different model families have different blind spots, so two or three models from different providers catch more
 than one. One model is fine to start.

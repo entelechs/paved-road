@@ -24,9 +24,10 @@ env:
 
 jobs:
   build:
-    # skipped (not failed) until DEPLOY_TARGET is set; no previews for forks or Dependabot (no credentials for them)
+    # skipped (not failed) until DEPLOY_TARGET is set; no previews for forks or Dependabot (no credentials for them).
+    # PREVIEWS=platform: the platform's own Git integration makes the previews (Vercel, Netlify, Render); PREVIEWS=off: none.
     if: >-
-      github.event.action != 'closed' && vars.DEPLOY_TARGET != '' &&
+      github.event.action != 'closed' && vars.DEPLOY_TARGET != '' && vars.PREVIEWS != 'platform' && vars.PREVIEWS != 'off' &&
       github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -34,16 +35,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the image (no credentials in this job)
+      - name: What this target deploys (container image or site)
+        id: kind
+        env:
+          DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
+        run: echo "kind=$(.github/deploy/kind.sh)" >> "$GITHUB_OUTPUT"
+      - if: steps.kind.outputs.kind == 'site'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ vars.NODE_VERSION || '22' }}
+      - name: Build what goes live (no credentials in this job)
         env:
           SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          docker build --build-arg "APP_VERSION=${SHA::7}" -t app:local "$APP_DIR"
-          docker save app:local | gzip > image.tar.gz
+          DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
+          SITE_DIR: ${{ vars.SITE_DIR }}
+          SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
+        run: VERSION="${SHA::7}" OUT=build SAVE=1 .github/deploy/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: preview-image
-          path: image.tar.gz
+          name: preview-build
+          path: build/
           retention-days: 1
 
   deploy:
@@ -62,8 +75,10 @@ jobs:
       SHA: ${{ github.event.pull_request.head.sha }}
       # secrets an adapter may need; empty when unused (see .github/deploy/README.md)
       PREVIEW_AUTH_CLIENT_SECRET: ${{ secrets.PREVIEW_AUTH_CLIENT_SECRET }}
+      PROTECTION_BYPASS_SECRET: ${{ secrets.PROTECTION_BYPASS_SECRET }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
     steps:
       - name: Watch outbound network traffic (this job holds credentials)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -81,14 +96,18 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: preview-image
-      - run: gunzip -c image.tar.gz | docker load && echo "VERSION=${SHA::7}" >> "$GITHUB_ENV"
+          name: preview-build
+          path: build
+      - name: Load what was built
+        run: |
+          if [ -f build/image.tar.gz ]; then gunzip -c build/image.tar.gz | docker load; fi
+          echo "VERSION=${SHA::7}" >> "$GITHUB_ENV"
       - uses: ./road/.github/actions/provider-login
         with:
           target: ${{ vars.DEPLOY_TARGET }}
           vars: ${{ toJSON(vars) }}
 
-      - name: Push the image
+      - name: Push the image, or hand over the site folder
         id: push
         run: road/.github/deploy/run.sh push
       - name: Create or update the preview
@@ -130,7 +149,7 @@ jobs:
 
   cleanup:
     if: >-
-      github.event.action == 'closed' && vars.DEPLOY_TARGET != '' &&
+      github.event.action == 'closed' && vars.DEPLOY_TARGET != '' && vars.PREVIEWS != 'platform' && vars.PREVIEWS != 'off' &&
       github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -142,6 +161,7 @@ jobs:
       VARS_JSON: ${{ toJSON(vars) }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
     steps:
       - name: Watch outbound network traffic (this job holds credentials)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0

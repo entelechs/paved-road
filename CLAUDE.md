@@ -11,3 +11,5 @@ The team's rules live in AGENTS.md, shared by every AI tool and by the AI review
   (`templates/claude/`).
 - In a pull request, anyone with write access can ask `@claude` for a fix or an explanation (`claude.yml`). It pushes
   to the PR branch only, and the same checks and reviewers apply.
+- With `AI_FIX=true`, a failing check on a pull request starts `ai-fix.yml`: Claude fixes the cause in application
+  code only, and the workflow commits it with an explanation. Pipeline files are refused.

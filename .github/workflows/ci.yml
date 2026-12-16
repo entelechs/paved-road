@@ -98,24 +98,62 @@ jobs:
         run: bash -euo pipefail -c "$CI_COMMAND"
 
   image:
-    name: Container image · build and scan
+    # a container image for the cloud targets, or the static files for a site platform (Vercel, Cloudflare Pages)
+    name: What goes live · build and scan
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Container image or site?
+        id: kind
+        env:
+          DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
+        run: |
+          kind=$(.github/deploy/kind.sh); echo "kind=$kind" >> "$GITHUB_OUTPUT"; echo "Deploys: $kind"
+
+      # ---- site: build the static files, scan them for secrets, check the version file
+      - if: steps.kind.outputs.kind == 'site'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ vars.NODE_VERSION || '22' }}
+      - name: Build the site
+        if: steps.kind.outputs.kind == 'site'
+        env:
+          DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
+          SITE_DIR: ${{ vars.SITE_DIR }}
+          SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
+        run: VERSION="${GITHUB_SHA::7}" OUT=build .github/deploy/build.sh
+      - name: No secrets in the site files
+        if: steps.kind.outputs.kind == 'site'
+        run: |
+          docker run --rm -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" fs --scanners secret --exit-code 1 --no-progress /out/build/site
+          grep -q "${GITHUB_SHA::7}" build/site/version.json && echo "version.json: $(cat build/site/version.json)"
+
+      # ---- source: the platform builds it; the build and tests above and the security checks cover the code
+      - name: Built by the platform
+        if: steps.kind.outputs.kind == 'source'
+        run: echo "The platform builds this commit (DEPLOY_KIND=source). Build and tests ran in 'Build · lint · tests'; secrets and packages in Security."
+
+      # ---- container image
       - name: Dockerfile present
+        if: steps.kind.outputs.kind == 'container'
         run: |
           [ -f "$APP_DIR/Dockerfile" ] && exit 0
           echo "::error::No Dockerfile in '$APP_DIR'. Start from templates/ in the pipeline kit."; exit 1
       - name: Build
+        if: steps.kind.outputs.kind == 'container'
         run: docker build --build-arg "APP_VERSION=${GITHUB_SHA::7}" -t app:ci "$APP_DIR"
       - name: Scan the image (fixable HIGH/CRITICAL vulnerabilities, and secrets baked into any layer)
+        if: steps.kind.outputs.kind == 'container'
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "aquasec/trivy:$TRIVY_VERSION" \
             image --scanners vuln,secret --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress app:ci
       - name: The image does not run as root
+        if: steps.kind.outputs.kind == 'container'
         run: |
           user=$(docker image inspect app:ci --format '{{.Config.User}}')
           case "${user%%:*}" in
@@ -123,15 +161,18 @@ jobs:
           esac
           echo "Runs as: $user"
       - name: Software bill of materials (CycloneDX)
+        if: steps.kind.outputs.kind == 'container'
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" \
             image --format cyclonedx --output /out/sbom.cdx.json --no-progress app:ci
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: steps.kind.outputs.kind == 'container'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: sbom.cdx.json
           retention-days: 90
       - name: Starts and answers /health
+        if: steps.kind.outputs.kind == 'container'
         env:
           PORT: ${{ vars.APP_PORT || '8080' }}
         run: |
