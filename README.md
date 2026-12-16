@@ -27,6 +27,7 @@ each lesson matches a version tag of this template.
 | Rollback (button) | `rollback.yml` | traffic back to the previous version, which is still running |
 | Every 15 min | `monitor.yml` | `/health` on production; GitHub issue when it fails |
 | Weekly | `zap.yml`, Dependabot | passive OWASP ZAP scan; dependency updates as normal PRs |
+| On PRs | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label (expand, then contract) |
 | Quarterly | `restore-drill.yml` | opens an issue: restore the data to a copy and time it |
 
 ## Safety controls

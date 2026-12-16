@@ -4,6 +4,12 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.6.0: database changes that never break a rollback
+- New required check *Database changes (expand first)*: migration files may only add; drop, rename, type changes,
+  `NOT NULL` and truncate need the label `db-contract`. Knows SQL, EF Core, Django, Rails and Alembic.
+- Runbook `docs/runbooks/database-changes.md` (expand, migrate, contract). `github-settings.sh` creates the labels.
+- Fix: the guard tests in `security.yml` now run with a file pattern (Node does not accept a folder).
+
 ## v0.5.0: running in production
 - Azure set-up: alerts on server errors and restarts (mail to `ALERT_EMAIL`, now required), log retention
   (`LOG_RETENTION_DAYS`, default 90), monthly budgets per resource group (`BUDGET_PROD`, `BUDGET_PREVIEW`).

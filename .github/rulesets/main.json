@@ -59,6 +59,9 @@
           },
           {
             "context": "New dependencies (exist, not brand new)"
+          },
+          {
+            "context": "Database changes (expand first)"
           }
         ]
       }

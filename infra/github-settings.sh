@@ -73,6 +73,12 @@ if [ -n "${RELEASE_APPROVERS:-}" ]; then
   gh variable set RELEASE_APPROVERS --repo "$GH_REPO" --body "$RELEASE_APPROVERS"
 fi
 
+say "7. Labels the road uses"
+gh label create db-contract --repo "$GH_REPO" --force --color B60205 \
+  --description "Removes or renames in the database; only after the expand step is live everywhere" >/dev/null
+gh label create incident --repo "$GH_REPO" --force --color D93F0B --description "Production incident" >/dev/null
+gh label create restore-drill --repo "$GH_REPO" --force --color 0E8A16 --description "Quarterly restore drill" >/dev/null
+
 say "Done. Check by hand:"
 cat <<EOF
   - .github/CODEOWNERS has real logins (placeholders block every merge: nobody can approve as @CLIENT-OWNER).

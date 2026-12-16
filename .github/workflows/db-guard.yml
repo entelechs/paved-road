@@ -1,0 +1,33 @@
+# Database changes must be backward compatible: the previous version keeps running during a release and a rollback.
+# Fails on dropping, renaming or narrowing in migration files, unless the pull request has the label db-contract.
+# See docs/course/09-database-changes.md. Runs again when the label is added or removed.
+name: Database changes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Database changes (expand first)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The guard's own tests
+        run: node --test .github/guardrails/migrations.test.mjs
+      - name: No drop, rename or narrowing without the db-contract label
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: node .github/guardrails/migrations.mjs

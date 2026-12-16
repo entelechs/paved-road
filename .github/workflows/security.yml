@@ -98,7 +98,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: The guard's own tests
-        run: node --test .github/guardrails/
+        run: node --test .github/guardrails/*.test.mjs
       - name: Every package this pull request adds exists and is older than MIN_AGE_DAYS
         env:
           BASE_REF: ${{ github.base_ref }}
