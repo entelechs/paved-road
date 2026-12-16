@@ -18,7 +18,7 @@ each lesson matches a version tag of this template.
 | When | Workflow | What |
 |---|---|---|
 | Every pull request | `ci.yml` | build, lint, tests; container image built, scanned (Trivy), started; `/health` must answer |
-| | `security.yml` | gitleaks (whole history), Trivy on lock files and Dockerfile, Semgrep (OWASP Top 10) |
+| | `security.yml` | gitleaks (whole history), Trivy on lock files and Dockerfile, Semgrep (OWASP Top 10), new packages must exist and be older than 14 days |
 | | `ai-review.yml` | review by one or more models of any provider against `CLAUDE.md`, one combined comment |
 | | `preview.yml` | its own preview behind sign-in, test data only, link posted on the PR, deleted when the PR closes |
 | `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the PR branch; write access only; cannot merge or deploy |
@@ -43,6 +43,7 @@ Layered so that no single mistake, person, compromised dependency or pull reques
 | **Release** | approvers only; four eyes: the releaser wrote none of the changes going out (`FOUR_EYES=false` only for one-person teams); all checks again; the scanned image is deployed **by digest**; started beside the live version and checked before it gets traffic; production and security headers checked after (`REQUIRE_SECURITY_HEADERS=true` to block); automatic rollback; optional provenance attestation (`ATTESTATIONS=true`) |
 | **Audit** | every release gets an immutable tag `release-<n>` (who, why, image digest, changes since, run link); tag ruleset forbids moving or deleting it |
 | **After live** | health check every 15 minutes with an issue on failure; weekly passive ZAP scan; weekly CVE re-scan of dependencies; Dependabot for actions (hash pins), base images and packages |
+| **AI-written code** | the same Claude Code rules on every laptop (`templates/claude/`, via Intune) and in the repository (`.claude/settings.json`); new packages must exist in their registry and be older than `MIN_AGE_DAYS` (invented names, fresh malicious uploads); sensitive paths need the security reviewer (`CODEOWNERS`); the PR template asks which parts AI wrote |
 | **Previews** | behind sign-in, and a check fails the PR if a preview is reachable without it; test data only; deleted on close |
 
 Not covered by the pipeline, and still needed for a serious launch: a third-party pentest, the provider's own alerting

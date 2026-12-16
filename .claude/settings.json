@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "ask": ["Bash(git push:*)", "WebFetch"],
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)",
+      "Edit(./.env)", "Edit(./.env.*)", "Edit(./secrets/**)",
+      "Edit(./.github/workflows/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true
+  }
+}

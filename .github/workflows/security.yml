@@ -86,3 +86,22 @@ jobs:
             | grep -vE '^\./' | grep -vE '@[0-9a-f]{40}$' || true)
           if [ -n "$bad" ]; then echo "::error::Pin these actions to a commit hash (tags can be moved by an attacker):"; echo "$bad"; exit 1; fi
           echo "All actions pinned."
+
+  new-dependencies:
+    name: New dependencies (exist, not brand new)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The guard's own tests
+        run: node --test .github/guardrails/
+      - name: Every package this pull request adds exists and is older than MIN_AGE_DAYS
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          MIN_AGE_DAYS: ${{ vars.MIN_AGE_DAYS || '14' }}
+          DEPS_ALLOW: ${{ vars.DEPS_ALLOW }}
+        run: node .github/guardrails/deps.mjs

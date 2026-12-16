@@ -10,6 +10,14 @@
 /infra/               @REVIEWER
 /Dockerfile           @REVIEWER
 /CLAUDE.md            @REVIEWER
+/.claude/             @REVIEWER
 
-# Login, permissions, money, personal data, integrations: fill in the real paths, for example
-# /src/auth/          @REVIEWER
+# Sensitive code: login, permissions, money, personal data. Whoever else approves, the security reviewer must too.
+# These common folder names catch most layouts; add the app's own paths. @SECURITY-REVIEWER may be the same person as
+# @REVIEWER in a small team, but never the usual author of this code.
+**/auth/              @SECURITY-REVIEWER
+**/login/             @SECURITY-REVIEWER
+**/permissions/       @SECURITY-REVIEWER
+**/payments/          @SECURITY-REVIEWER
+**/billing/           @SECURITY-REVIEWER
+**/personal-data/     @SECURITY-REVIEWER
