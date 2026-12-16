@@ -1,0 +1,33 @@
+# Copier makes client copies of this template and, later, brings template improvements into them as a normal pull
+# request. Only files ending in .jinja are filled in; everything else is copied exactly.
+#   new copy:  ./infra/new-repo.sh            update:  ./infra/update-from-template.sh (in the client's repository)
+_min_copier_version: "9.4.0"
+_templates_suffix: .jinja
+_answers_file: .copier-answers.yml
+_exclude:
+  - copier.yml
+  - .git
+  - docs/course
+  - infra/new-repo.sh
+  - .github/workflows/template-*.yml
+
+app_name:
+  type: str
+  help: Short name of the app (lowercase letters, digits and dashes; used for cloud resource names)
+  validator: >-
+    {% if app_name != app_name | lower or ' ' in app_name or app_name | length < 2 %}lowercase letters, digits and dashes only{% endif %}
+
+client_owner:
+  type: str
+  help: GitHub login or team (@org/team) at the client who owns this app
+  default: "@CLIENT-OWNER"
+
+reviewer:
+  type: str
+  help: GitHub login or team who must approve changes to the pipeline and hosting
+  default: "@REVIEWER"
+
+security_reviewer:
+  type: str
+  help: GitHub login or team who must approve changes to login, permissions, money and personal data
+  default: "{{ reviewer }}"

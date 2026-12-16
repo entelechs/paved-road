@@ -56,13 +56,16 @@ copy of this template: no fork link, no submodule, no action or script fetched f
 MIT license (`LICENSE`) lets the client keep, change and hand over their copy without asking anyone, also after we
 stop working together. We work in their repository as guests, with the rights they give us.
 
-Improvements to the template do not flow into client copies by themselves. When one matters for a client, we offer it
-as a normal pull request in their repository, which they review and merge like any other change.
+Improvements to the template do not flow into client copies by themselves. Each copy records the template version it
+follows (`.copier-answers.yml`, written by [Copier](https://copier.readthedocs.io)). When a newer version matters for a
+client, `./infra/update-from-template.sh` in their repository opens a pull request with only the changes and the
+`CHANGELOG.md` entries; they review and merge it like any other change, or leave it.
 
 ## Using it for a new app
 
-1. New app: `NEW_REPO=<client-org>/<app> REVIEWERS=1 RELEASE_APPROVERS=<logins> ./infra/new-repo.sh` creates the
-   client's own repository from this template and applies the PR rules (step 2). Existing app: copy everything
+1. New app: `NEW_REPO=<client-org>/<app> CLIENT_OWNER=<@team> REVIEWER=<@login> RELEASE_APPROVERS=<logins> ./infra/new-repo.sh`
+   creates the client's own repository from the latest template version (needs Copier) and applies the PR rules
+   (step 2). Existing app: copy everything
    except this README into its repository and run step 2. Either way, add a `Dockerfile` and `GET /health`
    (`templates/`), the app's own rules at the top of `CLAUDE.md`, and real logins in `.github/CODEOWNERS`.
 2. `GH_REPO=<org>/<repo> REVIEWERS=1 RELEASE_APPROVERS=<logins> ./infra/github-settings.sh`: PR rules, the
