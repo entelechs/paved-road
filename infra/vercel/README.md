@@ -1,8 +1,15 @@
 # Vercel set-up (`DEPLOY_TARGET=vercel`)
 
-For static websites: marketing sites, documentation, landing pages, a Next.js static export. The pipeline builds the
-site, checks it, and hands Vercel exactly those files. Vercel serves them and keeps every deployment for rollback.
-For an app with a server or a database, use a container target instead (see the main README).
+Two modes:
+
+| Mode | For | Who builds |
+|---|---|---|
+| `site` (default) | static websites: marketing, documentation, landing pages, a static export | the pipeline, without credentials; Vercel serves exactly the checked files |
+| `source` (`DEPLOY_KIND=source`) | full apps: Next.js with API routes, server actions, middleware | Vercel, from the committed files of the approved commit, with the project's own environment variables |
+
+In both modes nothing reaches the domain without the release approval, and every release is checked on its own address
+before it is promoted. In `source` mode the app returns `APP_VERSION` on `GET /health` (Vercel passes it in), e.g. a
+Next.js route `app/health/route.ts` that returns `{ ok: true, version: process.env.APP_VERSION }`.
 
 ## Once, in Vercel (about 10 minutes)
 
@@ -29,6 +36,13 @@ For an app with a server or a database, use a container target instead (see the 
 | Repository variable, once live | `PRODUCTION_URL` | `https://www.client.example` |
 
 Then open a pull request: the preview link appears on it, behind Vercel sign-in.
+
+## Previews: Vercel's or the pipeline's
+
+| `PREVIEWS` | Who makes the previews | Notes |
+|---|---|---|
+| unset | the pipeline, one per push | keep Vercel's Git integration disconnected |
+| `platform` | Vercel's Git integration | simpler, and works for every framework. Connect the repository, but keep production for the pipeline with `vercel.json`: `{ "git": { "deploymentEnabled": { "main": false } } }`. Vercel then builds pull requests with the project's preview variables, so put no production secrets there. Not for repositories that accept outside contributions. |
 
 ## How it maps to the road
 

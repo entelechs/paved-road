@@ -110,6 +110,7 @@ jobs:
         id: kind
         env:
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
         run: |
           kind=$(.github/deploy/kind.sh); echo "kind=$kind" >> "$GITHUB_OUTPUT"; echo "Deploys: $kind"
 
@@ -122,6 +123,7 @@ jobs:
         if: steps.kind.outputs.kind == 'site'
         env:
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
           SITE_DIR: ${{ vars.SITE_DIR }}
           SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
         run: VERSION="${GITHUB_SHA::7}" OUT=build .github/deploy/build.sh
@@ -130,6 +132,11 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" fs --scanners secret --exit-code 1 --no-progress /out/build/site
           grep -q "${GITHUB_SHA::7}" build/site/version.json && echo "version.json: $(cat build/site/version.json)"
+
+      # ---- source: the platform builds it; the build and tests above and the security checks cover the code
+      - name: Built by the platform
+        if: steps.kind.outputs.kind == 'source'
+        run: echo "The platform builds this commit (DEPLOY_KIND=source). Build and tests ran in 'Build · lint · tests'; secrets and packages in Security."
 
       # ---- container image
       - name: Dockerfile present

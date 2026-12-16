@@ -21,13 +21,26 @@ flowchart LR
 
 1. **Branch** from `main`: `git switch -c feat/price-list`.
 2. **Open a pull request.** Fill in the template, including which parts AI wrote.
-3. **Wait for the checks** (a few minutes). A red check says what is wrong and what to do.
+3. **Wait for the checks** (a few minutes). A red check says what is wrong and what to do. With `AI_FIX` on, Claude
+   tries to fix it first and explains in a comment what went wrong and what it changed (see below).
 4. **Open the preview.** The pull request gets a comment with its own link, behind your company sign-in, on test data.
 5. **Get a review.** At least one colleague approves; changes to the pipeline or to sensitive code (login, payments,
    personal data) also need the named reviewer. New commits reset the approval.
 6. **Merge.** Squash merge: one commit per change on `main`. Merging does **not** put anything live.
 
 Ask `@claude` in a pull request comment for a fix or an explanation; it pushes to your branch, the same checks apply.
+
+## What the AI does on your pull request
+
+| When | What you get |
+|---|---|
+| The pull request opens or changes | **An overview** at the top of the AI review comment: what changes for users, which parts, what could go wrong, how to test it on the preview. Then the findings, inline. |
+| A check fails | **A fix** (with `AI_FIX=true`): Claude reads the failed logs and pushes one commit that fixes the cause, with a comment: what went wrong, why, the changes per file, how it was checked, and the exact diff. The checks run again. |
+| It cannot fix it safely | A comment that says why, and what a person should look at. Nothing is pushed. |
+| Two attempts did not help | It stops and asks a person (`AI_FIX_MAX`). |
+
+The AI never touches the pipeline (`.github/`, `infra/`, Dockerfiles, `AGENTS.md`, `CLAUDE.md`), never skips or
+loosens a check, and cannot merge or release. Everything it pushes needs the same review and approval as your own code.
 
 ## The checks on every pull request
 
@@ -43,9 +56,9 @@ Ask `@claude` in a pull request comment for a fix or an explanation; it pushes t
 | Workflow security | a change to the pipeline is unsafe or uses an unpinned action |
 | AI review | advisory: one comment with findings; a person decides |
 
-A website on Vercel or Cloudflare Pages follows the same route: the preview is a platform preview behind its sign-in,
-the release is a platform deployment checked before it gets the domain, and rollback uses the platform's own history.
-The pipeline checks `/version.json` instead of `/health`.
+On a platform (Vercel, Cloudflare Pages, Render, Fly.io) the route is the same; the platform does the hosting. The
+preview is the platform's, the release is a platform deployment checked by the pipeline, and rollback uses the
+platform's own history. Static sites are checked on `/version.json` instead of `/health`.
 
 ## Releasing and rolling back
 
@@ -89,7 +102,11 @@ are most likely to change:
 | `MIN_AGE_DAYS` | `14` | minimum age of a new package |
 | `DEPS_ALLOW` | none | your own packages that skip the age check, e.g. `@acme/*` |
 | `PRODUCTION_URL` | none | set once live: starts monitoring and the weekly scan |
-| `AI_REVIEW_MODELS` | none | models for the AI review, e.g. `anthropic:claude-opus-5-5` |
+| `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, e.g. `anthropic:claude-opus-5-5` |
+| `AI_FIX` | off | `true`: Claude fixes failing checks on pull requests (needs `ANTHROPIC_API_KEY` and the Claude GitHub App) |
+| `AI_FIX_MAX` | `2` | automatic fix attempts per pull request before it asks a person |
+| `PREVIEWS` | pipeline | `platform`: the platform's own Git integration makes previews; `off`: no previews |
+| `DEPLOY_KIND` | the adapter's default | e.g. `source` on Vercel for a full Next.js app that Vercel builds |
 
 ## Updates to the road itself
 

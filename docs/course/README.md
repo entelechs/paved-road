@@ -21,6 +21,7 @@ gitGraph
   commit id: "monthly report" tag: "v0.8.0"
   commit id: "clarity, AGENTS.md, examples" tag: "v0.9.0"
   commit id: "websites on Vercel and Cloudflare Pages" tag: "v0.10.0"
+  commit id: "apps on platforms, AI overview and fixes" tag: "v0.11.0"
 ```
 
 | Lesson | Tag | What you learn |
@@ -36,7 +37,8 @@ gitGraph
 | [9. Database changes](09-database-changes.md) | v0.6.0 | expand and contract, so a rollback never breaks the data |
 | [10. Infrastructure as code](10-infrastructure-as-code.md) | v0.7.0 | the cloud set-up as reviewed files, and drift |
 | [11. Evidence for management](11-evidence.md) | v0.8.0 | the monthly report from release tags and checks |
-| [12. Websites on a platform](12-websites.md) | v0.10.0 | Vercel and Cloudflare Pages: what the platform does, what the road still adds |
+| [12. Websites and apps on a platform](12-websites.md) | v0.10.0, v0.11.0 | Vercel, Cloudflare Pages, Render, Fly.io: what the platform does, what the road still adds |
+| [13. AI that explains and fixes](13-ai-fix.md) | v0.11.0 | the change overview, automatic fixes for failing checks, and their guardrails |
 
 ## Working with the tags
 

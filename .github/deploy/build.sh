@@ -2,6 +2,8 @@
 # Build what goes live, in a job without any credentials. What it builds depends on the adapter (kind.sh):
 #   container  the image app:local from $APP_DIR/Dockerfile (with SAVE=1 also saved to $OUT/image.tar.gz)
 #   site       the static files in $OUT/site, plus version.json so the pipeline can tell which commit is live
+#   source     the committed files of $APP_DIR in $OUT/source (git archive: nothing untracked, no .git); the platform
+#              builds them and gives the app APP_VERSION, which it returns on /health
 #
 #   DEPLOY_TARGET=vercel APP_DIR=. VERSION=abc1234 OUT=build .github/deploy/build.sh
 #
@@ -25,6 +27,13 @@ if [ "$kind" = container ]; then
 fi
 
 out_abs=$(cd "$OUT" && pwd)
+if [ "$kind" = source ]; then
+  rm -rf "$out_abs/source"; mkdir -p "$out_abs/source"
+  tree=HEAD; [ "$APP_DIR" = . ] || tree="HEAD:${APP_DIR#./}"
+  git archive --format=tar "$tree" | tar -x -C "$out_abs/source"
+  echo "Packed the source of $APP_DIR at $VERSION: $(find "$out_abs/source" -type f | wc -l | tr -d ' ') files. The platform builds it."
+  exit 0
+fi
 cd "$APP_DIR"
 if [ -n "${SITE_BUILD_COMMAND:-}" ]; then
   bash -euo pipefail -c "$SITE_BUILD_COMMAND"

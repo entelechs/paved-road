@@ -89,6 +89,7 @@ jobs:
       VARS_JSON: ${{ toJSON(vars) }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
       PROTECTION_BYPASS_SECRET: ${{ secrets.PROTECTION_BYPASS_SECRET }}
       TRIVY_VERSION: 0.77.0
     steps:
@@ -120,11 +121,13 @@ jobs:
           SITE_DIR: ${{ vars.SITE_DIR }}
           SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
         run: OUT=build .github/deploy/build.sh
-      - name: Scan the site files for secrets, and record the bill of materials
-        if: steps.kind.outputs.kind == 'site'
+      - name: Scan the files for secrets, and record the bill of materials
+        if: steps.kind.outputs.kind != 'container'
+        env:
+          KIND: ${{ steps.kind.outputs.kind }}
         run: |
           trivy() { docker run --rm -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" "$@"; }
-          trivy fs --scanners secret --exit-code 1 --no-progress /out/build/site
+          trivy fs --scanners secret --exit-code 1 --no-progress "/out/build/$KIND"
           trivy fs --format cyclonedx --output "/out/sbom-$VERSION.cdx.json" --no-progress "/out/$APP_DIR"
       - name: Scan exactly this image again, and record its bill of materials
         if: steps.kind.outputs.kind == 'container'
@@ -215,6 +218,7 @@ jobs:
         if: failure() && steps.stage.outputs.candidate != ''
         env:
           CANDIDATE: ${{ steps.stage.outputs.candidate }}
+          LIVE: ${{ steps.stage.outputs.live }} # platforms that switch during stage (Render, Fly.io) go back to it
         run: .github/deploy/run.sh discard || true
 
       - name: Keep only the live and the previous version

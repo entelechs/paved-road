@@ -4,6 +4,22 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.11.0: apps on platforms, a change overview, and AI fixes
+- **Change overview:** the AI review comment now opens with what the pull request changes, in plain language: what
+  changes for users, which parts, what could go wrong, how to test it on the preview. Any model in `AI_REVIEW_MODELS`.
+- **AI fix** (`ai-fix.yml`, off until `AI_FIX=true`): when CI, Security or Database changes fails on a pull request,
+  Claude fixes the cause and the workflow pushes one commit with a comment: what went wrong, why, the change per
+  file, how it was checked, the diff. The workflow refuses changes to pipeline paths, allows `AI_FIX_MAX` attempts
+  (default 2), and never runs for forks or Dependabot.
+- New targets `render` and `fly` for apps in a container: the scanned image by digest, the platform's health-gated
+  switch, automatic rollback when the check after the switch fails. Set-up: `infra/render/`, `infra/fly/`.
+- Vercel for full apps: `DEPLOY_KIND=source` uploads the approved commit and Vercel builds it with its own settings.
+- `PREVIEWS=platform` lets the platform's Git integration make previews (production stays with the pipeline);
+  `PREVIEWS=off` turns previews off.
+- New secret `REGISTRY_PASSWORD` for pushing to an outside registry; `discard` gets `LIVE`.
+- The stubbed adapter test is now `.github/deploy/test/platform-adapters.sh` and covers all five platform set-ups.
+- Course lesson 12 extended, lesson 13 added.
+
 ## v0.10.0: websites on Vercel and Cloudflare Pages
 - New targets `vercel` and `cloudflare-pages` for static websites. The road keeps the checks, reviews, four-eyes
   release, release tags and evidence; the platform does the hosting, previews and rollback. Exactly the files that
@@ -14,7 +30,7 @@ has a lesson per version.
   scans a site for site targets). Copies made before v0.10.0: run `infra/github-settings.sh` again after updating.
 - New secret `PROTECTION_BYPASS_SECRET`, so the checks can reach protected previews.
 - Set-up checklists `infra/vercel/` and `infra/cloudflare-pages/`, `examples/hello-site`, a stubbed full-cycle test
-  of both adapters (`.github/deploy/test/site-adapters.sh`), and course lesson 12.
+  of both adapters (`.github/deploy/test/platform-adapters.sh`), and course lesson 12.
 
 ## v0.9.1: fixes from the code review
 - Database guard: rollback methods and sections (EF Core `Down()`, Alembic `downgrade()`, Rails `def down`, goose and

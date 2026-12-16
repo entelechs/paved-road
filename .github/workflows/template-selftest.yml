@@ -24,13 +24,19 @@ jobs:
         run: |
           node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.js
           (cd .github/ai-review && npm ci --silent && node --test)
+          # the summary comment opens with the change overview, then the findings
+          (cd .github/ai-review && node review.mjs publish --results test-fixtures --dry-run > /tmp/review.json \
+            && jq -r .summary /tmp/review.json | grep -q 'What this pull request changes' \
+            && jq -r .summary /tmp/review.json | grep -q 'Test it on the preview' && echo "overview: ok")
       - name: The example app uses the Dockerfile template unchanged
         run: diff <(tail -n +4 templates/Dockerfile.node) <(tail -n +2 examples/hello-node/Dockerfile)
-      - name: A site builds the way a platform target builds it, and both site adapters pass a full cycle
+      - name: Sites and source build the way platform targets build them, and every platform adapter passes a full cycle
         run: |
           DEPLOY_TARGET=vercel APP_DIR=examples/hello-site VERSION="${GITHUB_SHA::7}" OUT=/tmp/site .github/deploy/build.sh
           grep -q "${GITHUB_SHA::7}" /tmp/site/site/version.json && test -f /tmp/site/site/index.html
-          .github/deploy/test/site-adapters.sh
+          DEPLOY_TARGET=vercel DEPLOY_KIND=source APP_DIR=examples/hello-node VERSION=x OUT=/tmp/src .github/deploy/build.sh
+          test -f /tmp/src/source/server.js && test ! -e /tmp/src/source/.git
+          .github/deploy/test/platform-adapters.sh
       - name: Shell syntax of every script
         run: |
           git ls-files '*.sh' | while read -r f; do bash -n "$f" && echo "ok  $f"; done

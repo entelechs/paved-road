@@ -24,9 +24,10 @@ env:
 
 jobs:
   build:
-    # skipped (not failed) until DEPLOY_TARGET is set; no previews for forks or Dependabot (no credentials for them)
+    # skipped (not failed) until DEPLOY_TARGET is set; no previews for forks or Dependabot (no credentials for them).
+    # PREVIEWS=platform: the platform's own Git integration makes the previews (Vercel, Netlify, Render); PREVIEWS=off: none.
     if: >-
-      github.event.action != 'closed' && vars.DEPLOY_TARGET != '' &&
+      github.event.action != 'closed' && vars.DEPLOY_TARGET != '' && vars.PREVIEWS != 'platform' && vars.PREVIEWS != 'off' &&
       github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -38,6 +39,7 @@ jobs:
         id: kind
         env:
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
         run: echo "kind=$(.github/deploy/kind.sh)" >> "$GITHUB_OUTPUT"
       - if: steps.kind.outputs.kind == 'site'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -47,6 +49,7 @@ jobs:
         env:
           SHA: ${{ github.event.pull_request.head.sha }}
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
           SITE_DIR: ${{ vars.SITE_DIR }}
           SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
         run: VERSION="${SHA::7}" OUT=build SAVE=1 .github/deploy/build.sh
@@ -75,6 +78,7 @@ jobs:
       PROTECTION_BYPASS_SECRET: ${{ secrets.PROTECTION_BYPASS_SECRET }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
     steps:
       - name: Watch outbound network traffic (this job holds credentials)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -145,7 +149,7 @@ jobs:
 
   cleanup:
     if: >-
-      github.event.action == 'closed' && vars.DEPLOY_TARGET != '' &&
+      github.event.action == 'closed' && vars.DEPLOY_TARGET != '' && vars.PREVIEWS != 'platform' && vars.PREVIEWS != 'off' &&
       github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -157,6 +161,7 @@ jobs:
       VARS_JSON: ${{ toJSON(vars) }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
     steps:
       - name: Watch outbound network traffic (this job holds credentials)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0

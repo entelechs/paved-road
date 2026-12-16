@@ -1,4 +1,4 @@
-# 12. Websites on a platform
+# 12. Websites and apps on a platform
 
 **Tag:** v0.10.0 · **Files:** `.github/deploy/build.sh`, `.github/deploy/kind.sh`, `.github/deploy/vercel/`,
 `.github/deploy/cloudflare-pages/`, `infra/vercel/`, `infra/cloudflare-pages/`, `examples/hello-site/`
@@ -69,10 +69,30 @@ Two details matter:
 Forms on a website usually post to a separate service or API. That service is an app, with its own repository on
 the road.
 
+## Apps on a platform (v0.11.0)
+
+The same split works for full apps when the client has no cloud of its own:
+
+| Platform | Kind | Who builds | How it switches |
+|---|---|---|---|
+| Vercel, `DEPLOY_KIND=source` | source | Vercel, from the approved commit | production deployment without the domain, checked, then promoted |
+| Render | container | the pipeline (scanned image, by digest) | Render switches after `/health` answers |
+| Fly.io | container | the pipeline (scanned image, by digest) | blue/green after the health check |
+
+Render and Fly.io switch traffic themselves during the deploy, after their own health check. The pipeline checks the
+new version right after, and goes back to the previous one on its own if that check fails.
+
+**Previews:** on Vercel the platform can make them itself (`PREVIEWS=platform`) while production stays with the
+pipeline. Render and Fly.io previews are public, so confidential apps use `PREVIEWS=off`.
+
+**When to pick the client's own cloud instead:** when the data must stay in the client's tenant, under their contracts
+and their IT's control. That is why Leolux runs on Azure.
+
 ## Exercises
 
 1. Build `examples/hello-site` the way the pipeline does:
    `DEPLOY_TARGET=vercel APP_DIR=examples/hello-site VERSION=test OUT=/tmp/s .github/deploy/build.sh`. What did it add?
 2. Read `infra/vercel/README.md` step 1. What would happen on the first merge if you skipped it?
-3. Run `.github/deploy/test/site-adapters.sh` and read what it proves. What can it *not* prove?
+3. Run `.github/deploy/test/platform-adapters.sh` and read what it proves. What can it *not* prove?
 4. A client wants a contact form on their Vercel site that stores submissions. Which parts go where, and why?
+5. On Render, the check after the switch fails. Follow `release.yml`: which step brings the old version back?
