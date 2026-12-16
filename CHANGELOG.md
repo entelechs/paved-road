@@ -4,6 +4,17 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.7.0: infrastructure as code
+- Azure resources are described in `infra/azure-container-apps/preview.bicep` and `prod.bicep`, with the values in
+  `settings.env` (committed, no secrets). `apply.sh` deploys them; `WHAT_IF=1` shows what would change.
+- `setup.sh` now writes `settings.env`, runs `apply.sh`, and keeps only what the files cannot hold (the first app, Entra).
+  It is safe to run again.
+- Weekly *Infrastructure drift* workflow, per environment with its own identity; opens an issue on differences.
+- Previews get their own Log Analytics workspace (`log-<app>-preview`, 30 days).
+- **For apps set up before v0.7.0:** run `setup.sh` once (it writes `settings.env` and adopts the existing resources),
+  after `WHAT_IF=1 ./apply.sh` to see the differences: the preview environment moves to its own log workspace. Set the
+  production variables `PREVIEW_GH_PRINCIPAL_ID` and `PREVIEW_PULL_PRINCIPAL_ID` it prints.
+
 ## v0.6.0: database changes that never break a rollback
 - New required check *Database changes (expand first)*: migration files may only add; drop, rename, type changes,
   `NOT NULL` and truncate need the label `db-contract`. Knows SQL, EF Core, Django, Rails and Alembic.

@@ -28,6 +28,7 @@ each lesson matches a version tag of this template.
 | Every 15 min | `monitor.yml` | `/health` on production; GitHub issue when it fails |
 | Weekly | `zap.yml`, Dependabot | passive OWASP ZAP scan; dependency updates as normal PRs |
 | On PRs | `db-guard.yml` | migrations may only add; dropping or renaming needs the `db-contract` label (expand, then contract) |
+| Weekly | `infra-drift.yml` | Azure only: compares Azure with the `.bicep` files and opens an issue on any difference |
 | Quarterly | `restore-drill.yml` | opens an issue: restore the data to a copy and time it |
 
 ## Safety controls
