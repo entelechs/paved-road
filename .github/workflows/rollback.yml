@@ -1,0 +1,60 @@
+# Rollback: put the previous version back live in seconds, on any provider. The previous version is still running
+# (release.yml keeps it), so this only moves traffic. Actions → Rollback → Run workflow. Same approvers as a release.
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Version/revision to put live (empty = the previous one)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    environment: production
+    env:
+      VARS_JSON: ${{ toJSON(vars) }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+    steps:
+      - name: Watch outbound network traffic (this job holds credentials)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: ${{ vars.EGRESS_POLICY || 'audit' }}
+          allowed-endpoints: ${{ vars.EGRESS_ALLOWED }}
+      - name: ${{ github.triggering_actor }} may roll back
+        env:
+          APPROVERS: ${{ vars.RELEASE_APPROVERS }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          printf ',%s,' "$APPROVERS" | tr -d ' ' | grep -qi ",$ACTOR," && exit 0
+          echo "::error::$ACTOR is not in RELEASE_APPROVERS."; exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # the deploy scripts as they are on main, whatever branch the button was pressed on
+          persist-credentials: false
+      - uses: ./.github/actions/provider-login
+        with:
+          target: ${{ vars.DEPLOY_TARGET }}
+          vars: ${{ toJSON(vars) }}
+      - name: Move traffic
+        id: rb
+        env:
+          TARGET: ${{ inputs.target }}
+        run: .github/deploy/run.sh rollback
+      - env:
+          FROM: ${{ steps.rb.outputs.from }}
+          TO: ${{ steps.rb.outputs.to }}
+        run: echo "### Rolled back \`$FROM\` → \`$TO\` by ${GITHUB_ACTOR}" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,245 @@
+# Release: put main live, on whatever provider DEPLOY_TARGET names. Merging never changes production; a release
+# does. Actions → Release → Run workflow (on main).
+#
+# Gates, in order: approver (RELEASE_APPROVERS) → four eyes (the releaser wrote none of the changes going out, unless
+# FOUR_EYES=false) → all CI and security checks again → build, scan, SBOM → deploy by digest beside the live version
+# without traffic → check it on its own → switch → check production (+ security headers) → automatic rollback on
+# failure. Every successful release gets a protected git tag release-<n>: the audit trail of what went live when.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: What goes live, in a few words (shown in the run summary and the release tag)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false # never stop a release halfway
+
+jobs:
+  gate:
+    name: Approver and four eyes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      since: ${{ steps.eyes.outputs.since }}
+    steps:
+      - name: ${{ github.triggering_actor }} may release main
+        env:
+          APPROVERS: ${{ vars.RELEASE_APPROVERS }}
+          ACTOR: ${{ github.triggering_actor }} # on a re-run: whoever pressed re-run
+          REF: ${{ github.ref }}
+          TARGET: ${{ vars.DEPLOY_TARGET }}
+        run: |
+          if [ -z "$TARGET" ]; then echo "::error::Set the variable DEPLOY_TARGET."; exit 1; fi
+          if [ "$REF" != refs/heads/main ]; then echo "::error::Release only from main (this run: $REF)."; exit 1; fi
+          if [ -z "$APPROVERS" ]; then echo "::error::Set the repository variable RELEASE_APPROVERS (GitHub logins, comma-separated)."; exit 1; fi
+          if ! printf ',%s,' "$APPROVERS" | tr -d ' ' | grep -qi ",$ACTOR,"; then
+            echo "::error::$ACTOR is not in RELEASE_APPROVERS ($APPROVERS)."; exit 1
+          fi
+          echo "$ACTOR is a release approver."
+      - name: Four eyes (the releaser is not an author of what goes live)
+        id: eyes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.triggering_actor }}
+          FOUR_EYES: ${{ vars.FOUR_EYES }}
+        run: |
+          last=$(gh api "repos/$REPO/git/matching-refs/tags/release-" --jq 'sort_by(.ref | ltrimstr("refs/tags/release-") | tonumber) | last | .ref // empty' | sed 's#refs/tags/##')
+          echo "since=${last:-the beginning}" >> "$GITHUB_OUTPUT"
+          if [ "$FOUR_EYES" = false ]; then echo "::warning::Four-eyes check is off (FOUR_EYES=false)."; exit 0; fi
+          if [ -z "$last" ]; then echo "First release: no previous release tag to compare with."; exit 0; fi
+          authors=$(gh api "repos/$REPO/compare/$last...$GITHUB_SHA" --paginate \
+            --jq '.commits[] | (.author.login // .commit.author.email), (.committer.login // empty)' | sort -u | grep -v '^web-flow$' || true)
+          echo "Changes since $last by: $(echo "$authors" | tr '\n' ' ')"
+          if printf '%s\n' "$authors" | grep -qixF "$ACTOR"; then
+            echo "::error::$ACTOR wrote changes in this release; another approver must release it (or set FOUR_EYES=false for a one-person team)."
+            exit 1
+          fi
+
+  ci:
+    needs: gate
+    uses: ./.github/workflows/ci.yml
+  security:
+    needs: gate
+    uses: ./.github/workflows/security.yml
+
+  production:
+    needs: [ci, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write       # OIDC to the cloud, and signing the provenance attestation
+      attestations: write   # provenance (only used when ATTESTATIONS=true)
+    environment:
+      name: production # holds the production settings; github-settings.sh limits it to main
+      url: ${{ steps.url.outputs.url }}
+    outputs:
+      candidate: ${{ steps.stage.outputs.candidate }}
+      image: ${{ steps.push.outputs.image }}
+    env:
+      APP_DIR: ${{ vars.APP_DIR || '.' }}
+      VARS_JSON: ${{ toJSON(vars) }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      TRIVY_VERSION: 0.77.0
+    steps:
+      - name: Watch outbound network traffic of this job (it holds production credentials)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: ${{ vars.EGRESS_POLICY || 'audit' }}  # 'block' + allowed-endpoints once the list is known
+          allowed-endpoints: ${{ vars.EGRESS_ALLOWED }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: echo "VERSION=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/provider-login
+        with:
+          target: ${{ vars.DEPLOY_TARGET }}
+          vars: ${{ toJSON(vars) }}
+
+      - name: Build the image
+        run: docker build --build-arg "APP_VERSION=$VERSION" -t app:local "$APP_DIR"
+      - name: Scan exactly this image again, and record its bill of materials
+        run: |
+          trivy() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" "$@"; }
+          trivy image --scanners vuln,secret --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress app:local
+          trivy image --format cyclonedx --output "/out/sbom-$VERSION.cdx.json" --no-progress app:local
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-production
+          path: sbom-*.cdx.json
+          retention-days: 400 # keep a year+ of what went live
+      - name: Push the image
+        id: push
+        run: |
+          .github/deploy/run.sh push
+          img=$(grep '^image=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2-)
+          case "$img" in *@sha256:*) echo "name=${img%@*}" >> "$GITHUB_OUTPUT"; echo "digest=${img#*@}" >> "$GITHUB_OUTPUT";; esac
+      - name: Provenance attestation (who built this image, from which commit, with which workflow)
+        if: vars.ATTESTATIONS == 'true' && steps.push.outputs.digest != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Start the new version next to the live one (no traffic)
+        id: stage
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: .github/deploy/run.sh stage
+
+      - name: Check the new version on its own
+        id: precheck
+        env:
+          CANDIDATE: ${{ steps.stage.outputs.candidate }}
+          CANDIDATE_URL: ${{ steps.stage.outputs.candidate_url }}
+        run: .github/deploy/run.sh check_candidate
+
+      - name: Switch traffic to the new version
+        id: promote
+        env:
+          CANDIDATE: ${{ steps.stage.outputs.candidate }}
+          LIVE: ${{ steps.stage.outputs.live }}
+        run: .github/deploy/run.sh promote
+
+      - id: url
+        run: .github/deploy/run.sh live_url
+
+      - name: Check production
+        id: smoke
+        env:
+          URL: ${{ steps.url.outputs.url }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -s --max-time 10 "$URL/health" || true)
+            grep -q -- "$VERSION" <<<"$body" && { echo "healthy: $body"; exit 0; }
+            echo "attempt $i: ${body:-no answer}"; sleep 10
+          done
+          exit 1
+
+      - name: Security headers on production
+        id: headers
+        env:
+          URL: ${{ steps.url.outputs.url }}
+          STRICT: ${{ vars.REQUIRE_SECURITY_HEADERS }}
+        run: |
+          h=$(curl -sI --max-time 10 "$URL/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+          missing=""
+          for want in strict-transport-security x-content-type-options; do grep -q "^$want:" <<<"$h" || missing="$missing $want"; done
+          grep -qE '^(content-security-policy|x-frame-options):' <<<"$h" || missing="$missing content-security-policy/x-frame-options"
+          grep -qE '^server: .*[0-9]|^x-powered-by:' <<<"$h" && echo "::warning::The response reveals server software versions (server/x-powered-by)."
+          [ -z "$missing" ] && { echo "Security headers present."; exit 0; }
+          if [ "$STRICT" = true ]; then echo "::error::Missing security headers:$missing"; exit 1; fi
+          echo "::warning::Missing security headers:$missing (set REQUIRE_SECURITY_HEADERS=true to make this blocking)."
+
+      - name: Roll back to the previous version
+        if: failure() && steps.promote.outcome == 'success' && steps.stage.outputs.live != ''
+        env:
+          TARGET: ${{ steps.stage.outputs.live }}
+        run: |
+          .github/deploy/run.sh rollback
+          echo "::error::$VERSION failed after the switch; traffic is back on $TARGET."
+
+      - name: Stop the failed version
+        if: failure() && steps.stage.outputs.candidate != ''
+        env:
+          CANDIDATE: ${{ steps.stage.outputs.candidate }}
+        run: .github/deploy/run.sh discard || true
+
+      - name: Keep only the live and the previous version
+        if: success()
+        env:
+          CANDIDATE: ${{ steps.stage.outputs.candidate }}
+          LIVE: ${{ steps.stage.outputs.live }}
+        run: .github/deploy/run.sh cleanup
+
+      - name: Summary
+        if: always()
+        env:
+          REASON: ${{ inputs.reason }}
+          TARGET: ${{ vars.DEPLOY_TARGET }}
+          IMAGE: ${{ steps.push.outputs.image }}
+          NEW: ${{ steps.stage.outputs.candidate }}
+          OLD: ${{ steps.stage.outputs.live }}
+          PRECHECK: ${{ steps.precheck.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
+          HEADERS: ${{ steps.headers.outcome }}
+        run: |
+          {
+            echo "### Release $VERSION to $TARGET by ${GITHUB_TRIGGERING_ACTOR:-$GITHUB_ACTOR}: ${REASON}"
+            echo "- Image: \`$IMAGE\`"
+            echo "- New: \`$NEW\` · previous: \`$OLD\`"
+            echo "- Own check: $PRECHECK · production: $SMOKE · headers: $HEADERS"
+            echo "- Manual rollback: Actions → Rollback → Run workflow"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  record:
+    name: Record the release (protected tag)
+    needs: [gate, production]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write # only to create the tag; this job runs no repository code
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REASON: ${{ inputs.reason }}
+          IMAGE: ${{ needs.production.outputs.image }}
+          SINCE: ${{ needs.gate.outputs.since }}
+        run: |
+          tag="release-$GITHUB_RUN_NUMBER"
+          msg=$(printf 'Released by %s: %s\nImage: %s\nChanges since: %s\nRun: %s/%s/actions/runs/%s' \
+            "${GITHUB_TRIGGERING_ACTOR:-$GITHUB_ACTOR}" "$REASON" "$IMAGE" "$SINCE" "$GITHUB_SERVER_URL" "$REPO" "$GITHUB_RUN_ID")
+          obj=$(gh api "repos/$REPO/git/tags" -f tag="$tag" -f message="$msg" -f object="$GITHUB_SHA" -f type=commit --jq .sha)
+          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$obj" --silent
+          echo "Tagged $tag → ${GITHUB_SHA::7}"

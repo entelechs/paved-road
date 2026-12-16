@@ -1,0 +1,33 @@
+# OWASP ZAP baseline scan: a passive look at what the site sends (headers, cookies, leaks). It does not attack, so it
+# is safe against production. Weekly on production, or on demand against any address (for example a preview).
+# This prepares for the third-party pentest before going live; it does not replace it.
+name: ZAP scan
+
+on:
+  schedule:
+    - cron: '43 4 * * 2'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Address to scan (empty = PRODUCTION_URL)
+        required: false
+
+permissions:
+  contents: read
+  issues: write # the action files its findings as one issue
+
+jobs:
+  baseline:
+    if: inputs.target != '' || vars.PRODUCTION_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ inputs.target || vars.PRODUCTION_URL }}
+          rules_file_name: ${{ hashFiles('.zap/rules.tsv') != '' && '.zap/rules.tsv' || '' }}
+          issue_title: ZAP baseline findings
+          fail_action: false

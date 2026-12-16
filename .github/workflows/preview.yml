@@ -1,0 +1,164 @@
+# One preview per pull request, on whatever provider DEPLOY_TARGET names, behind sign-in (unless PREVIEW_PUBLIC is
+# true). Test data only, never production. The link is posted on the PR; the preview is deleted when the PR closes.
+#
+# Security: the deploy credentials never meet code from the pull request. `build` builds the PR's image with no
+# credentials. `deploy` and `cleanup` take the deploy scripts and the login action from the BASE branch, so a pull
+# request cannot change how it is deployed, and they never run the PR's code. All their settings and secrets come
+# from the GitHub environment `preview`, which holds nothing for production.
+name: Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+env:
+  APP_DIR: ${{ vars.APP_DIR || '.' }}
+  PR: ${{ github.event.pull_request.number }}
+
+jobs:
+  build:
+    # skipped (not failed) until DEPLOY_TARGET is set; no previews for forks or Dependabot (no credentials for them)
+    if: >-
+      github.event.action != 'closed' && vars.DEPLOY_TARGET != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image (no credentials in this job)
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          docker build --build-arg "APP_VERSION=${SHA::7}" -t app:local "$APP_DIR"
+          docker save app:local | gzip > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-image
+          path: image.tar.gz
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: preview
+      url: ${{ steps.up.outputs.url }}
+    permissions:
+      contents: read
+      id-token: write       # OIDC login to the cloud
+      pull-requests: write  # the preview link comment
+    env:
+      VARS_JSON: ${{ toJSON(vars) }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      # secrets an adapter may need; empty when unused (see .github/deploy/README.md)
+      PREVIEW_AUTH_CLIENT_SECRET: ${{ secrets.PREVIEW_AUTH_CLIENT_SECRET }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+    steps:
+      - name: Watch outbound network traffic (this job holds credentials)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: ${{ vars.EGRESS_POLICY || 'audit' }}
+          allowed-endpoints: ${{ vars.EGRESS_ALLOWED }}
+      - name: Deploy scripts from the base branch (never the PR's)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: road
+          sparse-checkout: |
+            .github/deploy
+            .github/actions
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview-image
+      - run: gunzip -c image.tar.gz | docker load && echo "VERSION=${SHA::7}" >> "$GITHUB_ENV"
+      - uses: ./road/.github/actions/provider-login
+        with:
+          target: ${{ vars.DEPLOY_TARGET }}
+          vars: ${{ toJSON(vars) }}
+
+      - name: Push the image
+        id: push
+        run: road/.github/deploy/run.sh push
+      - name: Create or update the preview
+        id: up
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: road/.github/deploy/run.sh preview_up
+
+      - name: Comment the link on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.up.outputs.url }}
+          REPO: ${{ github.repository }}
+          PUBLIC: ${{ vars.PREVIEW_PUBLIC }}
+        run: |
+          signin="Sign in with your work account."; [ "$PUBLIC" = true ] && signin="Public preview, no sign-in."
+          body="<!-- paved-road-preview-link -->
+          🔎 **Preview:** $URL
+          $signin Test data only, never production.
+          Commit \`$VERSION\` · removed automatically when this PR closes. If the link fails, see the Preview check."
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.body | startswith("<!-- paved-road-preview-link -->"))][0].id // empty')
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else gh pr comment "$PR" --repo "$REPO" --body "$body"; fi
+
+      - name: The preview runs this commit
+        env:
+          URL: ${{ steps.up.outputs.url }}
+        run: road/.github/deploy/run.sh check_preview
+
+      - name: The preview is locked (no sign-in → no page)
+        if: vars.PREVIEW_PUBLIC != 'true'
+        env:
+          URL: ${{ steps.up.outputs.url }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/") || true
+          if [ "$code" = 200 ]; then echo "::error::The preview is reachable without signing in."; exit 1; fi
+          echo "Unauthenticated request: HTTP $code (good)"
+
+  cleanup:
+    if: >-
+      github.event.action == 'closed' && vars.DEPLOY_TARGET != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: preview
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VARS_JSON: ${{ toJSON(vars) }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+    steps:
+      - name: Watch outbound network traffic (this job holds credentials)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: ${{ vars.EGRESS_POLICY || 'audit' }}
+          allowed-endpoints: ${{ vars.EGRESS_ALLOWED }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: road
+          sparse-checkout: |
+            .github/deploy
+            .github/actions
+          persist-credentials: false
+      - uses: ./road/.github/actions/provider-login
+        with:
+          target: ${{ vars.DEPLOY_TARGET }}
+          vars: ${{ toJSON(vars) }}
+      - name: Delete the preview and its images
+        run: road/.github/deploy/run.sh preview_down

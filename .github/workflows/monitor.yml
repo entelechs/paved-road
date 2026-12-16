@@ -1,0 +1,42 @@
+# After live: check production every 15 minutes and open (or update) an issue when it is down.
+# GitHub schedules can run a few minutes late; for alerting within a minute, add an Azure Monitor availability test
+# (Application Insights) on the same /health address. That is the real alarm; this is the safety net.
+name: Monitor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  health:
+    if: vars.PRODUCTION_URL != '' # set it once production is live, so the monitor never cries wolf
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Health
+        id: health
+        env:
+          URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/body --max-time 10 -w '%{http_code}' "$URL/health" || true)
+            [ "$code" = 200 ] && { echo "ok: $(cat /tmp/body)"; exit 0; }
+            sleep 20
+          done
+          echo "result=HTTP ${code:-none} $(head -c 300 /tmp/body 2>/dev/null)" >> "$GITHUB_OUTPUT"; exit 1
+      - name: Open an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.health.outputs.result }}
+        run: |
+          title="🚨 Production health check failing"
+          n=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number -q '.[0].number')
+          msg="$(date -u +%FT%TZ): /health failed three times. Last answer: \`${RESULT:-no response}\`. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -n "$n" ]; then gh issue comment "$n" -R "$GITHUB_REPOSITORY" --body "$msg"
+          else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$msg"; fi

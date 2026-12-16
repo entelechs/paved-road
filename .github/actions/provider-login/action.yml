@@ -1,0 +1,36 @@
+# Log in to the deploy provider with OIDC (no stored cloud passwords). The only provider-specific part of the
+# workflows: everything after this step goes through .github/deploy/run.sh. Adding a provider that needs a login
+# action means adding one conditional step here; providers that use a token or SSH key need nothing here.
+name: Provider login
+description: OIDC login for the provider in DEPLOY_TARGET
+inputs:
+  target: { required: true, description: 'value of DEPLOY_TARGET' }
+  vars: { required: true, description: 'toJSON(vars) of the job' }
+runs:
+  using: composite
+  steps:
+    - id: v
+      shell: bash
+      env:
+        VARS_JSON: ${{ inputs.vars }}
+      run: |
+        for k in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID GCP_WIF_PROVIDER GCP_SERVICE_ACCOUNT; do
+          echo "$k=$(jq -r --arg k "$k" '.[$k] // empty' <<<"$VARS_JSON")" >> "$GITHUB_OUTPUT"
+        done
+
+    - if: inputs.target == 'azure-container-apps'
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      with:
+        client-id: ${{ steps.v.outputs.AZURE_CLIENT_ID }}
+        tenant-id: ${{ steps.v.outputs.AZURE_TENANT_ID }}
+        subscription-id: ${{ steps.v.outputs.AZURE_SUBSCRIPTION_ID }}
+
+    - if: inputs.target == 'google-cloud-run'
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+      with:
+        workload_identity_provider: ${{ steps.v.outputs.GCP_WIF_PROVIDER }}
+        service_account: ${{ steps.v.outputs.GCP_SERVICE_ACCOUNT }}
+    - if: inputs.target == 'google-cloud-run'
+      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      with:
+        install_components: beta

@@ -1,0 +1,88 @@
+# Security gate. Every tool here is free for private repositories (no GitHub Advanced Security needed) and works for
+# any stack. Tool versions are pinned; Dependabot proposes updates as normal pull requests.
+name: Security
+
+on:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1' # Monday morning: new CVEs in dependencies nobody touched
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: 0.77.0
+  GITLEAKS_VERSION: v8.30.1
+  ACTIONLINT_VERSION: 1.7.12
+  ZIZMOR_VERSION: 1.33.1
+  SEMGREP_VERSION: 1.189.0
+
+jobs:
+  secrets:
+    name: No secrets in the code (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: a password removed in a later commit is still leaked
+          persist-credentials: false
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" "ghcr.io/gitleaks/gitleaks:$GITLEAKS_VERSION" \
+            git /repo --redact --no-banner --exit-code 1 -v --log-opts="HEAD"
+
+  dependencies:
+    name: Known vulnerabilities in dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trivy (lock files of every ecosystem, Dockerfile and IaC mistakes, secrets in files)
+        run: |
+          docker run --rm -v "$PWD:/src" "aquasec/trivy:$TRIVY_VERSION" fs /src \
+            --scanners vuln,misconfig,secret --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress
+
+  code:
+    name: Code patterns (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: semgrep/semgrep:1.189.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Semgrep (OWASP Top 10, secrets, and the rules for the languages it finds)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # on a pull request only NEW findings fail the check; the weekly run reports everything
+          baseline=""
+          if [ -n "$BASE_REF" ]; then baseline="--baseline-commit=$(git merge-base HEAD "origin/$BASE_REF")"; fi
+          semgrep scan --error --metrics=off $baseline --config p/default --config p/owasp-top-ten --config p/secrets
+
+  workflows:
+    name: Workflow security (actionlint, zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint (workflow mistakes, shellcheck on every run step)
+        run: docker run --rm -v "$PWD:/repo" -w /repo "rhysd/actionlint:$ACTIONLINT_VERSION" -color
+      - name: zizmor (injection, over-broad permissions, unpinned actions, credential leaks in workflows)
+        run: |
+          pipx run "zizmor==$ZIZMOR_VERSION" --persona regular --min-severity medium --no-progress .github/
+      - name: Every third-party action is pinned to a full commit hash
+        run: |
+          bad=$(grep -rhoE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*[^ ]+' .github | sed -E 's/.*uses:[[:space:]]*//' \
+            | grep -vE '^\./' | grep -vE '@[0-9a-f]{40}$' || true)
+          if [ -n "$bad" ]; then echo "::error::Pin these actions to a commit hash (tags can be moved by an attacker):"; echo "$bad"; exit 1; fi
+          echo "All actions pinned."

@@ -1,0 +1,158 @@
+# Model-agnostic AI review. Choose the models with the repository variable AI_REVIEW_MODELS, one per line:
+#
+#   anthropic:claude-opus-5-5
+#   openai:<model id>
+#   google:<model id>
+#   azure:<deployment name>          # Azure OpenAI / AI Foundry
+#   mistral:<model id>
+#   compatible:<model id>            # anything with an OpenAI-style API: OpenRouter, Groq, vLLM, Ollama, your own cloud
+#
+# Every model reviews the diff independently; one job then posts ONE review: inline comments that say how many
+# models agree, and a summary table. Details and provider secrets: docs/ai-review.md.
+#
+# Security: the review jobs hold the API keys but cannot write to the repository. Only the publish job can comment,
+# and it runs no model. The reviewer's own code is taken from the base branch, so a pull request cannot change the
+# reviewer that judges it. Forks and Dependabot get no review (no secrets for them).
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions: {}
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      models: ${{ steps.models.outputs.models }}
+    steps:
+      - id: models
+        env:
+          MODELS: ${{ vars.AI_REVIEW_MODELS }}
+        run: |
+          json=$(printf '%s' "$MODELS" | tr ',' '\n' | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' \
+            | jq -R . | jq -sc .)
+          if [ "$json" = "[]" ]; then
+            echo "::notice::AI review is off: set the repository variable AI_REVIEW_MODELS (see docs/ai-review.md)."
+          fi
+          echo "models=$json" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: plan
+    if: needs.plan.outputs.models != '[]'
+    name: Review · ${{ matrix.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(needs.plan.outputs.models) }}
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewer from the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: .github/ai-review
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the reviewer
+        id: tool
+        run: |
+          dir=tool/.github/ai-review
+          # the very first PR that adds the reviewer has no base copy yet: use its own
+          [ -f "$dir/review.mjs" ] || dir=pr/.github/ai-review
+          npm ci --prefix "$dir" --no-audit --no-fund --omit=dev
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: Diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: git -C pr diff --no-color --unified=5 "$BASE...$HEAD" > pr.diff && wc -c pr.diff
+      - name: Review
+        env:
+          MODEL: ${{ matrix.model }}
+          STANDARDS: pr/${{ vars.AI_REVIEW_STANDARDS || 'CLAUDE.md' }}
+          MAX_CHARS: ${{ vars.AI_REVIEW_MAX_CHARS || '120000' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          AZURE_API_KEY: ${{ secrets.AZURE_API_KEY }}
+          AZURE_RESOURCE_NAME: ${{ vars.AZURE_RESOURCE_NAME }}
+          OPENAI_COMPATIBLE_BASE_URL: ${{ vars.OPENAI_COMPATIBLE_BASE_URL }}
+          OPENAI_COMPATIBLE_API_KEY: ${{ secrets.OPENAI_COMPATIBLE_API_KEY }}
+          OPENAI_COMPATIBLE_STRUCTURED: ${{ vars.OPENAI_COMPATIBLE_STRUCTURED || 'true' }}
+          TOOL_DIR: ${{ steps.tool.outputs.dir }}
+        run: |
+          mkdir -p out
+          node "$TOOL_DIR/review.mjs" review --model "$MODEL" --diff pr.diff \
+            --standards "$STANDARDS" --max-chars "$MAX_CHARS" --out out/result.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-review-${{ strategy.job-index }}
+          path: out/result.json
+          retention-days: 7
+
+  publish:
+    needs: [plan, review]
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.models != '[]' }}
+    name: Publish review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the reviewer from the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: .github/ai-review
+          persist-credentials: false
+      - name: Fall back to the PR's copy on the very first run
+        if: ${{ hashFiles('.github/ai-review/review.mjs') == '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: .github/ai-review
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --prefix .github/ai-review --no-audit --no-fund --omit=dev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ai-review-*
+          path: results
+      - name: One review from all models
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FAIL_ON: ${{ vars.AI_REVIEW_FAIL_ON || 'none' }}
+          MIN_AGREE: ${{ vars.AI_REVIEW_MIN_AGREE || '1' }}
+          MAX_INLINE: ${{ vars.AI_REVIEW_MAX_INLINE || '15' }}
+        run: |
+          node .github/ai-review/review.mjs publish --results results \
+            --fail-on "$FAIL_ON" --min-agree "$MIN_AGREE" --max-inline "$MAX_INLINE"

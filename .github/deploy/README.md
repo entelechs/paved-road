@@ -1,0 +1,57 @@
+# Deploy adapters
+
+The workflows never talk to a cloud directly. They call `run.sh <command>`, which loads the adapter named by the
+variable `DEPLOY_TARGET`. Switching provider = another adapter + its set-up script; the workflows stay the same.
+
+| `DEPLOY_TARGET` | Runs on | Preview sign-in | Blue/green via | Set-up |
+|---|---|---|---|---|
+| `azure-container-apps` | Azure Container Apps | Entra ID (Easy Auth) | revisions + traffic weights | `infra/azure-container-apps/setup.sh` |
+| `google-cloud-run` | Google Cloud Run | IAP (Google/Workspace accounts) | `--no-traffic` revisions + tags | `infra/google-cloud-run/setup.sh` |
+| `vm-docker` | any Linux VM with Docker + Caddy, over SSH (Hetzner, DigitalOcean, Azure/AWS VM, on-premises) | Caddy `forward_auth` (e.g. oauth2-proxy) | one container per release, Caddy switch | `infra/vm-docker/bootstrap.sh` |
+
+## The contract
+
+Every adapter is one file, `<target>/adapter.sh`, that defines these bash functions. `lib.sh` gives it `var NAME`,
+`need NAME`, `out key value`, `log`, `die`, `wait_health URL`, and `$APP`, `$PORT`, `$PREVIEW_NAME`.
+
+| Command | Input (env) | Output (`out`) | Must |
+|---|---|---|---|
+| `cmd_push` | local image `app:local`, `VERSION`, `PR` (previews) | `image` | make the image available to the provider |
+| `cmd_preview_up` | `IMAGE`, `PR` | `url` | create or update; behind sign-in unless `PREVIEW_PUBLIC=true`; `/health` reachable |
+| `cmd_check_preview` | `URL` | | default in lib.sh: `/health` reports `VERSION` |
+| `cmd_preview_down` | `PR` | | delete preview and its images; succeed if already gone |
+| `cmd_stage` | `IMAGE` | `live`, `candidate`, `candidate_url` | start next to live with **no traffic**; live keeps running |
+| `cmd_check_candidate` | `CANDIDATE`, `CANDIDATE_URL` | | default: `/health` on `candidate_url` |
+| `cmd_promote` | `CANDIDATE`, `LIVE` | | all traffic to candidate; keep `LIVE` running |
+| `cmd_discard` | `CANDIDATE` | | stop the failed candidate |
+| `cmd_rollback` | `TARGET` (empty = previous) | `from`, `to` | traffic back within seconds, no rebuild |
+| `cmd_cleanup` | `CANDIDATE`, `LIVE` | | keep these two, stop older ones |
+| `cmd_live_url` | | `url` | default: variable `PRODUCTION_URL` |
+
+The app side of the contract is in `templates/health.md`: a container on `$PORT`, `GET /health` with the version.
+
+## Settings and secrets
+
+- Variables: `toJSON(vars)` reaches the adapter as `VARS_JSON`; read them with `var`/`need`. Put provider settings in
+  the GitHub **environments** `preview` and `production` (environment values win over repository values), so the
+  preview job never sees production settings.
+- Secrets are passed by name only. The workflows pass `SSH_PRIVATE_KEY`, `PREVIEW_AUTH_CLIENT_SECRET` and
+  `DEPLOY_TOKEN` (a generic API token for providers that use one). A new secret = one line in the workflows' `env:`.
+- Cloud logins are OIDC (`.github/actions/provider-login`): no cloud passwords in GitHub.
+
+## Adding a provider (e.g. Fly.io, DigitalOcean App Platform, AWS, Kubernetes)
+
+1. `cp -r vm-docker my-target` and implement the eleven commands for it. Keep the rules above: stage without
+   traffic, the previous version stays running, idempotent preview commands, nothing from the PR is executed.
+2. If its login is an action (OIDC), add a conditional step to `.github/actions/provider-login/action.yml`. If it
+   uses a token, read `$DEPLOY_TOKEN`.
+3. A set-up script in `infra/my-target/` that creates the resources and prints the variables per environment.
+4. Test it on a throwaway repository: open a PR (preview appears, link, locked), merge, release, break `/health` in
+   a second release (automatic rollback), press Rollback, close the PR (preview gone).
+
+## Security model
+
+- Preview jobs take `run.sh`, the adapters and the login action from the **base branch**: a pull request cannot
+  change how it is deployed. The PR's image is built in a job without any credentials.
+- Preview and production use different identities, trusted only for their GitHub environment.
+- `production` deploys only from `main`, and only `RELEASE_APPROVERS` can start a release or rollback.

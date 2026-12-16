@@ -1,0 +1,143 @@
+# Quality gate on every pull request, and again before every release (release.yml calls it).
+# Stack-agnostic: it detects Node, .NET or Python and runs that stack's usual commands. Set the repository variable
+# CI_COMMAND to run your own command instead (for example `make ci`). The container image is built and scanned too,
+# because that image is exactly what goes to preview and production.
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_DIR: ${{ vars.APP_DIR || '.' }}
+  TRIVY_VERSION: 0.77.0
+
+jobs:
+  test:
+    name: Build · lint · tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect the stack
+        id: stack
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          CI_COMMAND: ${{ vars.CI_COMMAND }}
+        run: |
+          if   [ -n "$CI_COMMAND" ];                                        then s=custom
+          elif [ -f package.json ];                                         then s=node
+          elif compgen -G './*.sln' >/dev/null || compgen -G './*.csproj' >/dev/null || compgen -G './src/*/*.csproj' >/dev/null; then s=dotnet
+          elif [ -f pyproject.toml ] || [ -f requirements.txt ];            then s=python
+          else echo "::error::No package.json, .sln/.csproj or pyproject.toml in '$APP_DIR'. Set the variable APP_DIR or CI_COMMAND."; exit 1
+          fi
+          echo "stack=$s" >> "$GITHUB_OUTPUT"; echo "Stack: $s"
+
+      - if: steps.stack.outputs.stack == 'node'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ hashFiles(format('{0}/.nvmrc', env.APP_DIR)) != '' && format('{0}/.nvmrc', env.APP_DIR) || '' }}
+          node-version: ${{ hashFiles(format('{0}/.nvmrc', env.APP_DIR)) == '' && '22' || '' }}
+      - if: steps.stack.outputs.stack == 'node'
+        name: Node · install, lint, types, tests, build
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          if   [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile; pm=pnpm
+          elif [ -f yarn.lock ];      then corepack enable && yarn install --immutable;      pm=yarn
+          else npm ci; pm=npm; fi
+          for s in lint typecheck test build; do
+            if node -e "process.exit(require('./package.json').scripts?.['$s'] ? 0 : 1)"; then
+              echo "::group::$pm run $s"; $pm run "$s"; echo "::endgroup::"
+            else echo "::notice::No '$s' script in package.json, skipped."; fi
+          done
+
+      - if: steps.stack.outputs.stack == 'dotnet'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ${{ hashFiles(format('{0}/global.json', env.APP_DIR)) != '' && format('{0}/global.json', env.APP_DIR) || '' }}
+          dotnet-version: ${{ hashFiles(format('{0}/global.json', env.APP_DIR)) == '' && '10.0.x' || '' }}
+      - if: steps.stack.outputs.stack == 'dotnet'
+        name: .NET · restore, format check, build, tests
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          dotnet restore
+          dotnet format --verify-no-changes --no-restore || echo "::warning::dotnet format found differences (not blocking yet)."
+          dotnet build --no-restore -c Release   # add -warnaserror once the warnings are cleaned up
+          dotnet test --no-build -c Release --logger "trx;LogFilePrefix=test"
+
+      - if: steps.stack.outputs.stack == 'python'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - if: steps.stack.outputs.stack == 'python'
+        name: Python · install, lint, tests
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f pyproject.toml ]; then pip install -e '.[dev]' || pip install -e .; else pip install -r requirements.txt; fi
+          pip install ruff pytest
+          ruff check .
+          pytest
+
+      - if: steps.stack.outputs.stack == 'custom'
+        name: Custom CI command
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          CI_COMMAND: ${{ vars.CI_COMMAND }}
+        run: bash -euo pipefail -c "$CI_COMMAND"
+
+  image:
+    name: Container image · build and scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dockerfile present
+        run: |
+          [ -f "$APP_DIR/Dockerfile" ] && exit 0
+          echo "::error::No Dockerfile in '$APP_DIR'. Start from templates/ in the pipeline kit."; exit 1
+      - name: Build
+        run: docker build --build-arg "APP_VERSION=${GITHUB_SHA::7}" -t app:ci "$APP_DIR"
+      - name: Scan the image (fixable HIGH/CRITICAL vulnerabilities, and secrets baked into any layer)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "aquasec/trivy:$TRIVY_VERSION" \
+            image --scanners vuln,secret --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL --no-progress app:ci
+      - name: The image does not run as root
+        run: |
+          user=$(docker image inspect app:ci --format '{{.Config.User}}')
+          case "${user%%:*}" in
+            ""|root|0) echo "::error::The image runs as root. Add a USER line to the Dockerfile (see templates/)."; exit 1;;
+          esac
+          echo "Runs as: $user"
+      - name: Software bill of materials (CycloneDX)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" \
+            image --format cyclonedx --output /out/sbom.cdx.json --no-progress app:ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 90
+      - name: Starts and answers /health
+        env:
+          PORT: ${{ vars.APP_PORT || '8080' }}
+        run: |
+          docker run -d --name app -p 8080:"$PORT" -e PORT="$PORT" -e APP_ENV=ci -e APP_VERSION="${GITHUB_SHA::7}" app:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/health && exit 0
+            sleep 2
+          done
+          docker logs app; echo "::error::The container did not answer GET /health within 60 seconds."; exit 1
