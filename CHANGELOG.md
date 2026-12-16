@@ -4,6 +4,10 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.8.2: more findings from the first CI run
+- The Semgrep step works in its `sh`-only container again; Dependabot waits a week before proposing a release
+  (cooldown); `claude.yml` no longer persists checkout credentials and documents why its comment trigger is safe.
+
 ## v0.8.1: the road's own checks on its own changes
 - Findings from the first pull request run of the new version, fixed: unused loop variables and quoting in workflow
   scripts (actionlint/shellcheck), a regular expression built from a variable (Semgrep), an explicit non-root `USER`

@@ -63,9 +63,10 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # on a pull request only NEW findings fail the check; the weekly run reports everything
-          baseline=()
-          if [ -n "$BASE_REF" ]; then baseline=("--baseline-commit=$(git merge-base HEAD "origin/$BASE_REF")"); fi
-          semgrep scan --error --metrics=off "${baseline[@]}" --config p/default --config p/owasp-top-ten --config p/secrets
+          # (this container has sh, not bash: the optional argument goes in the positional parameters)
+          set --
+          if [ -n "$BASE_REF" ]; then set -- "--baseline-commit=$(git merge-base HEAD "origin/$BASE_REF")"; fi
+          semgrep scan --error --metrics=off "$@" --config p/default --config p/owasp-top-ten --config p/secrets
 
   workflows:
     name: Workflow security (actionlint, zizmor)
