@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findings, MIGRATION_PATH } from './migrations.mjs';
+import { findings, MIGRATION_PATH, rollbackMask } from './migrations.mjs';
 
 test('only migration files count', () => {
   assert.equal(MIGRATION_PATH.test('db/migrations/0003_add.sql'), true);
@@ -30,4 +30,34 @@ test('contract steps are found, per framework', () => {
 
 test('comments do not count', () => {
   assert.deepEqual(findings('migrations/8.sql', ['-- DROP COLUMN price later, in the contract step']), []);
+});
+
+test('making a column optional is an expand step', () => {
+  assert.deepEqual(findings('migrations/9.sql', ['ALTER TABLE orders ALTER COLUMN price DROP NOT NULL;']), []);
+  assert.equal(findings('migrations/9.sql', ['ALTER TABLE orders ALTER COLUMN price SET NOT NULL;']).length, 1);
+  assert.equal(findings('migrations/9.sql', ['ALTER TABLE orders ALTER COLUMN price int NOT NULL;']).length, 1);
+});
+
+test('rollback methods and sections are skipped, per tool', () => {
+  const ef = [
+    'public partial class AddPriceCents : Migration {',
+    '  protected override void Up(MigrationBuilder migrationBuilder) {',
+    '    migrationBuilder.AddColumn<int>(name: "PriceCents", table: "Orders", nullable: true);',
+    '  }',
+    '  protected override void Down(MigrationBuilder migrationBuilder) {',
+    '    migrationBuilder.DropColumn(name: "PriceCents", table: "Orders");',
+    '  }',
+    '}',
+  ];
+  const mask = rollbackMask(ef.join('\n'));
+  const forward = ef.filter((_, i) => !mask[i]);
+  assert.deepEqual(findings('Migrations/1_AddPriceCents.cs', forward), []);
+  assert.equal(mask[5], true);
+
+  const alembic = ['def upgrade():', "    op.add_column('orders', sa.Column('x'))", 'def downgrade():', "    op.drop_column('orders', 'x')"];
+  assert.deepEqual(rollbackMask(alembic.join('\n')), [false, false, true, true]);
+  const goose = ['-- +goose Up', 'ALTER TABLE o ADD COLUMN x int;', '-- +goose Down', 'ALTER TABLE o DROP COLUMN x;'];
+  assert.deepEqual(rollbackMask(goose.join('\n')), [false, false, true, true]);
+  const rails = ['def up', '  add_column :o, :x, :integer', 'end', 'def down', '  remove_column :o, :x', 'end'];
+  assert.deepEqual(rollbackMask(rails.join('\n')).slice(3), [true, true, true]);
 });

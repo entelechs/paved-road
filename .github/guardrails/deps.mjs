@@ -18,7 +18,13 @@ export function fromPackageJson(text) {
   const sections = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
   return sections.flatMap((s) => Object.entries(j[s] || {}))
     .filter(([, spec]) => typeof spec === 'string' && !/^(file:|link:|workspace:|git\+|github:|https?:)/.test(spec))
-    .map(([name]) => name);
+    .map(([name, spec]) => {
+      if (!spec.startsWith('npm:')) return name;
+      // an alias installs another package: "lodash": "npm:some-other@1.0.0" installs some-other
+      const real = spec.slice(4);
+      const at = real.lastIndexOf('@');
+      return at > 0 ? real.slice(0, at) : real;
+    });
 }
 
 export function fromRequirements(text) {
@@ -27,17 +33,39 @@ export function fromRequirements(text) {
     .map((l) => l.split(/[<>=!~;\[ @]/)[0].trim()).filter(Boolean).map(normPy);
 }
 
+// Only the places that really list packages: [project] dependencies, [project.optional-dependencies],
+// [build-system] requires, [dependency-groups], PDM dev-dependencies, and Poetry's dependency tables.
+// Other arrays (ruff rules, authors, classifiers) are not packages.
 export function fromPyproject(text) {
-  // every `key = [ ... ]` array; brackets inside quotes (extras like "uvicorn[standard]") do not end it
   const out = [];
-  for (const m of text.matchAll(/^\s*[A-Za-z0-9_-]+\s*=\s*\[/gm)) {
-    let i = m.index + m[0].length, quote = null, cur = '';
-    for (; i < text.length; i++) {
+  const add = (spec) => {
+    const name = spec.split(/[<>=!~;\[ @]/)[0].trim();
+    if (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) out.push(normPy(name));
+  };
+  const arrayAt = (from) => { // the quoted strings of the array that starts at text[from] === '['
+    let quote = null, cur = '', depth = 0;
+    for (let i = from; i < text.length; i++) {
       const c = text[i];
-      if (quote) { if (c === quote) { quote = null; const name = cur.split(/[<>=!~;\[ @]/)[0].trim(); if (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) out.push(normPy(name)); cur = ''; } else cur += c; }
+      if (quote) { if (c === quote) { quote = null; if (depth === 1) add(cur); cur = ''; } else cur += c; }
       else if (c === '"' || c === "'") quote = c;
-      else if (c === ']') break;
+      else if (c === '[' || c === '{') depth++;
+      else if (c === ']' || c === '}') { depth--; if (depth === 0) return; }
     }
+  };
+  const isArrayTable = (t, key) => (t === 'project' && key === 'dependencies') || (t === 'build-system' && key === 'requires')
+    || t === 'project.optional-dependencies' || t === 'dependency-groups' || t === 'tool.pdm.dev-dependencies';
+  const isPoetryTable = (t) => /^tool\.poetry\.(dependencies|dev-dependencies|group\.[^.]+\.dependencies)$/.test(t);
+  let table = '', pos = 0;
+  for (const line of text.split('\n')) {
+    const header = line.match(/^\s*\[([^\[\]]+)\]\s*(#.*)?$/);
+    const kv = line.match(/^\s*([A-Za-z0-9_.-]+|"[^"]+")\s*=\s*(.*)$/);
+    if (header) table = header[1].trim();
+    else if (kv) {
+      const key = kv[1].replace(/"/g, '');
+      if (isArrayTable(table, key) && kv[2].startsWith('[')) arrayAt(pos + line.indexOf('[', line.indexOf('=')));
+      else if (isPoetryTable(table) && key.toLowerCase() !== 'python') add(key);
+    }
+    pos += line.length + 1;
   }
   return out;
 }
@@ -62,6 +90,14 @@ export function collect(files, read) {
 }
 
 export function added(before, after) { return [...after].filter((k) => !before.has(k)).sort(); }
+
+// write allow-list entries the way each registry's names are compared: NuGet ignores case, PyPI normalises
+export function normalizePattern(eco, p) {
+  const star = p.endsWith('*');
+  const base = star ? p.slice(0, -1) : p;
+  const n = eco === 'nuget' ? base.toLowerCase() : eco === 'pypi' ? base.toLowerCase().replace(/[-_.]+/g, '-') : base;
+  return star ? `${n}*` : n;
+}
 
 export function allowed(name, patterns) {
   return patterns.some((p) => (p.endsWith('*') ? name.startsWith(p.slice(0, -1)) : name === p));
@@ -121,7 +157,7 @@ async function main() {
   const rows = []; let bad = 0;
   for (const key of fresh) {
     const [eco, name] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-    if (allowed(name, allow)) { rows.push([eco, name, 'allowed (DEPS_ALLOW)', '✅']); continue; }
+    if (allowed(name, allow.map((p) => normalizePattern(eco, p)))) { rows.push([eco, name, 'allowed (DEPS_ALLOW)', '✅']); continue; }
     let age;
     try { age = await LOOKUP[eco](name); } catch (e) { rows.push([eco, name, `could not check: ${e.message}`, '❌']); bad++; continue; }
     if (age === null) { rows.push([eco, name, 'does not exist in the public registry', '❌']); bad++; }
