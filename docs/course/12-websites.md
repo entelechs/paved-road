@@ -69,6 +69,20 @@ Two details matter:
 Forms on a website usually post to a separate service or API. That service is an app, with its own repository on
 the road.
 
+## A website with a Worker (v0.15.0)
+
+Some websites need a little server code: a contact form, a booking page, redirects, security headers. On Cloudflare
+that code runs in a Worker next to the files, with KV or email as bindings. `DEPLOY_TARGET=cloudflare-workers` puts
+it on the road:
+
+- the build job (no credentials) builds the files and bundles the Worker into `build/worker`;
+- every pull request gets a Worker **version** with the alias `pr-<n>`, behind Cloudflare Access;
+- a release uploads a version with the alias `release-candidate`, checks `version.json` on it, then gives that exact
+  version 100% of traffic; rollback goes back to an earlier version in seconds.
+
+One thing to know: a version uses the Worker's live bindings and secrets, so a form sent on a preview is real.
+Checklist: `infra/cloudflare-workers/`.
+
 ## Apps on a platform (v0.11.0)
 
 The same split works for full apps when the client has no cloud of its own:

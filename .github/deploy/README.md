@@ -10,6 +10,7 @@ variable `DEPLOY_TARGET`. Switching provider = another adapter + its set-up scri
 | `vm-docker` | any Linux VM with Docker + Caddy, over SSH (Hetzner, DigitalOcean, Azure/AWS VM, on-premises) | Caddy `forward_auth` (e.g. oauth2-proxy) | one container per release, Caddy switch | `infra/vm-docker/bootstrap.sh` |
 | `vercel` | Vercel, static sites | Vercel Authentication | production deployment without the domain, then `vercel promote` | `infra/vercel/README.md` |
 | `cloudflare-pages` | Cloudflare Pages, static sites | Cloudflare Access | a `release-candidate` branch deployment, then the same files to `main` | `infra/cloudflare-pages/README.md` |
+| `cloudflare-workers` | Cloudflare Workers with static assets: a site plus a small server part | Cloudflare Access | a version with the alias `release-candidate`, then `versions deploy` at 100% | `infra/cloudflare-workers/README.md` |
 | `render` | Render, apps in a container (image-backed web service) | none (public; or `PREVIEWS=off`) | Render deploys the digest and switches after `/health` | `infra/render/README.md` |
 | `fly` | Fly.io, apps in a container | none (public; or `PREVIEWS=off`) | `fly deploy --strategy bluegreen` | `infra/fly/README.md` |
 
@@ -21,7 +22,7 @@ variable `DEPLOY_KIND` picks another one the adapter lists. `build.sh` builds it
 | Kind | What `build.sh` makes | Used by |
 |---|---|---|
 | `container` | the image `app:local`, scanned and pushed by digest | Azure, Cloud Run, VM, Render, Fly.io |
-| `site` | static files in `build/site`, plus `version.json` with the commit | Vercel, Cloudflare Pages |
+| `site` | static files in `build/site`, plus `version.json` with the commit (Workers: also the bundled Worker in `build/worker`) | Vercel, Cloudflare Pages, Cloudflare Workers |
 | `source` | the committed files of `APP_DIR` in `build/source`; the platform builds them with its own settings | Vercel (`DEPLOY_KIND=source`) |
 
 Platforms that switch traffic during `stage` themselves (Render, Fly.io) record the live version first, do nothing in
