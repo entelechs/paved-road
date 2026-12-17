@@ -10,6 +10,8 @@
 # Site settings (variables or environment):
 #   SITE_BUILD_COMMAND  default: install with the lock file's package manager, then `run build` if package.json has it
 #   SITE_DIR            the build's output folder inside APP_DIR; default: the first of dist, build, out, public, site
+#   WRANGLER_CONFIG     cloudflare-workers only: the Worker's wrangler.jsonc or wrangler.json in APP_DIR (default: found)
+#                       The Worker is bundled here too, into $OUT/worker, so the deploy job only uploads it.
 # A site build never sees secrets. Public build settings (an API address, an analytics id) belong in the repository.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -53,3 +55,14 @@ rm -rf "$out_abs/site"
 cp -R "$dir" "$out_abs/site"
 printf '{"ok":true,"version":"%s"}\n' "$VERSION" > "$out_abs/site/version.json"
 echo "Built the site from $APP_DIR/$dir: $(find "$out_abs/site" -type f | wc -l | tr -d ' ') files, version $VERSION."
+
+if [ "$("$HERE/kind.sh" target)" = cloudflare-workers ]; then
+  cfg=${WRANGLER_CONFIG:-}
+  if [ -z "$cfg" ]; then for f in wrangler.jsonc wrangler.json; do [ -f "$f" ] && { cfg=$f; break; }; done; fi
+  [ -n "$cfg" ] && [ -f "$cfg" ] || { echo "::error::No wrangler.jsonc or wrangler.json in $APP_DIR. Set WRANGLER_CONFIG."; exit 1; }
+  case "$cfg" in *.json|*.jsonc) ;; *) echo "::error::WRANGLER_CONFIG must be a .json or .jsonc file, not $cfg."; exit 1 ;; esac
+  rm -rf "$out_abs/worker"
+  WRANGLER_SEND_METRICS=false npx --yes wrangler@4.174.0 deploy --dry-run -c "$cfg" --assets "$out_abs/site" --outdir "$out_abs/worker" >&2
+  node "$HERE/cloudflare-workers/bundle-config.js" "$cfg" "$out_abs/worker"
+  echo "Bundled the Worker from $APP_DIR/$cfg into $OUT/worker."
+fi

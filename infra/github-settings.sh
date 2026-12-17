@@ -5,7 +5,8 @@
 #   GH_REPO=<org>/<repo> REVIEWERS=1 RELEASE_APPROVERS=alice,bob ./infra/github-settings.sh
 #
 # Settings (environment variables, all optional):
-#   REVIEWERS=1             human approvals a pull request needs before merging (the author never counts)
+#   REVIEWERS=1             human approvals a pull request needs before merging (the author never counts);
+#                           0 = a one-person team: no approvals and no code-owner review (checks still required)
 #   RELEASE_APPROVERS=a,b   GitHub logins who may run Release and Rollback
 #   SIGNED_COMMITS=true     only signed (verified) commits on main
 #   FOUR_EYES=false         allow releasing your own changes (one-person teams only; default: not allowed)
@@ -43,6 +44,7 @@ apply_ruleset() { # apply_ruleset JSON: create or update the ruleset with that n
 }
 ruleset=$(jq --argjson n "$REVIEWERS" --arg signed "${SIGNED_COMMITS:-false}" '
   (.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count) = $n
+  | if $n == 0 then (.rules[] | select(.type == "pull_request") | .parameters.require_code_owner_review) = false else . end
   | if $signed == "true" then .rules += [{"type": "required_signatures"}] else . end' \
   "$HERE/.github/rulesets/main.json")
 apply_ruleset "$ruleset"

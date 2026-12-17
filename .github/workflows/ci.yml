@@ -126,11 +126,12 @@ jobs:
           DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
           SITE_DIR: ${{ vars.SITE_DIR }}
           SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
+          WRANGLER_CONFIG: ${{ vars.WRANGLER_CONFIG }}
         run: VERSION="${GITHUB_SHA::7}" OUT=build .github/deploy/build.sh
-      - name: No secrets in the site files
+      - name: No secrets in the site files (and the Worker bundle)
         if: steps.kind.outputs.kind == 'site'
         run: |
-          docker run --rm -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" fs --scanners secret --exit-code 1 --no-progress /out/build/site
+          docker run --rm -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" fs --scanners secret --exit-code 1 --no-progress /out/build
           grep -q "${GITHUB_SHA::7}" build/site/version.json && echo "version.json: $(cat build/site/version.json)"
 
       # ---- source: the platform builds it; the build and tests above and the security checks cover the code

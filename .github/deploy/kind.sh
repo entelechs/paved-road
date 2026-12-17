@@ -7,6 +7,7 @@
 #
 #   .github/deploy/kind.sh               → container | site
 #   .github/deploy/kind.sh health-path   → the path the pipeline checks for the version: /health or /version.json
+#   .github/deploy/kind.sh target        → DEPLOY_TARGET
 # DEPLOY_TARGET comes from the environment, or from VARS_JSON. HEALTH_PATH (variable) overrides the path.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -21,9 +22,10 @@ if [ -n "$want" ]; then
 fi
 case "${1:-kind}" in
   kind) echo "$kind" ;;
+  target) echo "$target" ;;
   health-path)
     p=${HEALTH_PATH:-$(fromvars HEALTH_PATH)}
     if [ -z "$p" ]; then if [ "$kind" = site ]; then p=/version.json; else p=/health; fi; fi
     echo "$p" ;;
-  *) echo "usage: kind.sh [kind|health-path]" >&2; exit 2 ;;
+  *) echo "usage: kind.sh [kind|health-path|target]" >&2; exit 2 ;;
 esac

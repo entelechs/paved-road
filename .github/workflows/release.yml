@@ -120,6 +120,7 @@ jobs:
         env:
           SITE_DIR: ${{ vars.SITE_DIR }}
           SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
+          WRANGLER_CONFIG: ${{ vars.WRANGLER_CONFIG }}
         run: OUT=build .github/deploy/build.sh
       - name: Scan the files for secrets, and record the bill of materials
         if: steps.kind.outputs.kind != 'container'
