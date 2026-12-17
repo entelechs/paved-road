@@ -12,6 +12,8 @@ has a lesson per version.
 - The Worker is bundled in the build job without credentials (`build/worker`), and the deploy job uploads that bundle
   with `--no-bundle`: no build step of a pull request runs next to the token. The secret scan now covers all of
   `build/`, so the bundle too. New optional variable `WRANGLER_CONFIG`; `kind.sh target` prints `DEPLOY_TARGET`.
+- `github-settings.sh` with `REVIEWERS=0` (a one-person team) also turns off code-owner review, which otherwise
+  still blocked the only maintainer's own pipeline changes.
 
 ## v0.14.0: official AI agents only
 - Only official AI agent apps change code (Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q), each
