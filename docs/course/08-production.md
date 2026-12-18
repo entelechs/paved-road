@@ -9,7 +9,7 @@ knowing what it costs, being able to get data back, and knowing what to do when 
 ```mermaid
 flowchart LR
   subgraph Know [Know when it breaks]
-    H[Health check<br/>every 15 min]
+    H[Health check<br/>every hour]
     A[Cloud alerts<br/>errors, restarts]
     L[Logs<br/>kept 90 days]
   end

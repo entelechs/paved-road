@@ -86,7 +86,7 @@ themselves (four eyes).
 
 | When | What |
 |---|---|
-| every 15 minutes | health check of production; an issue if it fails |
+| every hour | health check of production; an issue if it fails |
 | weekly | passive security scan of production, dependency updates as pull requests, infrastructure drift check (Azure) |
 | monthly | evidence report as an issue: releases, approvals, checks, incidents |
 | quarterly | restore drill issue: prove the backups work |

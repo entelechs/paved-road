@@ -2,7 +2,7 @@
 
 | Alert | Comes from | Means | First step |
 |---|---|---|---|
-| GitHub issue "Production health check failed" | `monitor.yml`, every 15 minutes | `/health` did not answer | open the app; if down and a release was recent, *Rollback* ([incident](incident.md)) |
+| GitHub issue "Production health check failed" | `monitor.yml`, every hour | `/health` did not answer | open the app; if down and a release was recent, *Rollback* ([incident](incident.md)) |
 | `alert-<app>-5xx` (mail) | Azure Monitor | more than 10 server errors in 5 minutes | check the logs (below); recent release → *Rollback* |
 | `alert-<app>-restarts` (mail) | Azure Monitor | the app keeps crashing and restarting | logs; often a missing setting or a database that cannot be reached |
 | Budget 80% / 100% (mail) | Azure or Google budgets | costs this month passed the threshold | look for a preview that was not cleaned up, or traffic that should not be there |
