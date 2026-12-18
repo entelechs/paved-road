@@ -4,6 +4,12 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## Unreleased
+- The production health check (`monitor.yml`) runs every hour instead of every 15 minutes. Every 15 minutes cost
+  about 2,900 GitHub Actions minutes a month (each run counts as at least one minute), more than GitHub Free (2,000)
+  or Team (3,000) include for private repositories; hourly costs about 720. The cloud's own availability test
+  (Azure Monitor, Cloud Monitoring, the platform's alerts) stays the real alarm.
+
 ## v0.14.0: official AI agents only
 - Only official AI agent apps change code (Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q), each
   under its own name. The `@kimi`, `@deepseek`, ... mentions and the AI fix with other models (v0.12.0/v0.13.0) are

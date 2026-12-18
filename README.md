@@ -142,7 +142,7 @@ flowchart TB
 | `@claude` in a comment | `claude.yml` | Claude Code fixes or explains on the pull request branch; cannot merge or deploy. Other official agents (`@codex`, `@copilot`, ...) answer through their own app: [`docs/ai-agents.md`](docs/ai-agents.md) |
 | Release button | `release.yml` | approvers only, four eyes, checks again, blue/green switch, automatic rollback, `release-<n>` tag |
 | Rollback button | `rollback.yml` | traffic back to the previous version, which is still running |
-| Every 15 minutes | `monitor.yml` | `/health` on production; an issue when it fails |
+| Every hour | `monitor.yml` | `/health` on production; an issue when it fails |
 | Weekly | `zap.yml`, `infra-drift.yml`, Dependabot | passive security scan; cloud compared with the infrastructure files; updates as pull requests |
 | Monthly | `report.yml` | the evidence report, as an issue |
 | Quarterly | `restore-drill.yml` | an issue: restore the data to a copy and time it |
@@ -167,7 +167,7 @@ Layered so that no single mistake, person, compromised dependency or pull reques
 | **Review** | code-owner approval for the pipeline, hosting and sensitive code; approvals reset on new commits; the last push approved by someone else; threads resolved; optional signed commits |
 | **Release** | approvers only; four eyes; checks again; the scanned image by digest; started beside the live version and checked before traffic; security headers checked; automatic rollback; optional provenance attestation |
 | **Audit** | an immutable `release-<n>` tag per release (who, why, image, changes since, run link); a monthly evidence report |
-| **After live** | health check every 15 minutes; cloud alerts on errors and restarts; budgets; weekly ZAP scan, CVE re-scan and drift check; Dependabot with a one-week cooldown |
+| **After live** | health check every hour; cloud alerts on errors and restarts; budgets; weekly ZAP scan, CVE re-scan and drift check; Dependabot with a one-week cooldown |
 | **Infrastructure** | Azure resources described in Bicep; `apply.sh` with what-if; manual changes reported weekly |
 | **Recovery** | runbooks for incidents, alerts, backups and database changes; a quarterly restore drill |
 
