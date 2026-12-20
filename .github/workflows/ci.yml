@@ -2,12 +2,18 @@
 # Stack-agnostic: it detects Node, .NET or Python and runs that stack's usual commands. Set the repository variable
 # CI_COMMAND to run your own command instead (for example `make ci`). The container image is built and scanned too,
 # because that image is exactly what goes to preview and production.
+# Several apps in one repository (apps.yml): the jobs run once per app, on a pull request only for the apps it changes.
 name: CI
 
 on:
   pull_request:
   merge_group:
   workflow_call:
+    inputs:
+      apps:
+        description: apps.yml only; the apps to check, separated by commas (empty = all)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -17,14 +23,59 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  APP_DIR: ${{ vars.APP_DIR || '.' }}
   TRIVY_VERSION: 0.77.0
 
 jobs:
+  apps:
+    # one app (APP_DIR) without apps.yml; with apps.yml the apps this change touches (docs/pipeline.md)
+    name: Which apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read # the list of changed files
+    outputs:
+      list: ${{ steps.m.outputs.list }}
+      multi: ${{ steps.m.outputs.multi }}
+      any: ${{ steps.m.outputs.any }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /apps.yml
+            /.github/deploy/
+          sparse-checkout-cone-mode: false
+      - name: Changed files of the pull request
+        if: github.event_name == 'pull_request' && hashFiles('apps.yml') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          N: ${{ github.event.pull_request.changed_files }}
+        run: |
+          # the API lists at most 3000 files; a bigger change simply checks every app
+          if [ "$N" -lt 3000 ]; then gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' > "$RUNNER_TEMP/changed"; fi
+      - id: m
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+          ONLY: ${{ inputs.apps }}
+        run: |
+          [ ! -f "$RUNNER_TEMP/changed" ] || export CHANGED_FILES="$RUNNER_TEMP/changed"
+          node .github/deploy/apps.mjs matrix
+
   test:
-    name: Build · lint · tests
+    needs: apps
+    if: needs.apps.outputs.any == 'true'
+    name: ${{ matrix.app.name && format('Build · lint · tests · {0}', matrix.app.name) || 'Build · lint · tests' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.apps.outputs.list) }}
+    env:
+      APP_DIR: ${{ matrix.app.dir }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +85,7 @@ jobs:
         id: stack
         working-directory: ${{ env.APP_DIR }}
         env:
-          CI_COMMAND: ${{ vars.CI_COMMAND }}
+          CI_COMMAND: ${{ matrix.app.ci || vars.CI_COMMAND }}
         run: |
           if   [ -n "$CI_COMMAND" ];                                        then s=custom
           elif [ -f package.json ];                                         then s=node
@@ -94,14 +145,26 @@ jobs:
         name: Custom CI command
         working-directory: ${{ env.APP_DIR }}
         env:
-          CI_COMMAND: ${{ vars.CI_COMMAND }}
+          CI_COMMAND: ${{ matrix.app.ci || vars.CI_COMMAND }}
         run: bash -euo pipefail -c "$CI_COMMAND"
 
   image:
     # a container image for the cloud targets, or the static files for a site platform (Vercel, Cloudflare Pages)
-    name: What goes live · build and scan
+    needs: apps
+    if: needs.apps.outputs.any == 'true'
+    name: ${{ matrix.app.name && format('What goes live · build and scan · {0}', matrix.app.name) || 'What goes live · build and scan' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.apps.outputs.list) }}
+    env:
+      APP_DIR: ${{ matrix.app.dir }}
+      DEPLOY_KIND: ${{ matrix.app.kind || vars.DEPLOY_KIND }}
+      DOCKERFILE: ${{ matrix.app.dockerfile }}
+      BUILD_CONTEXT: ${{ matrix.app.context }}
+      BUILD_TARGET: ${{ matrix.app.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,7 +173,6 @@ jobs:
         id: kind
         env:
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
-          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
         run: |
           kind=$(.github/deploy/kind.sh); echo "kind=$kind" >> "$GITHUB_OUTPUT"; echo "Deploys: $kind"
 
@@ -123,7 +185,6 @@ jobs:
         if: steps.kind.outputs.kind == 'site'
         env:
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
-          DEPLOY_KIND: ${{ vars.DEPLOY_KIND }}
           SITE_DIR: ${{ vars.SITE_DIR }}
           SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
           WRANGLER_CONFIG: ${{ vars.WRANGLER_CONFIG }}
@@ -143,11 +204,13 @@ jobs:
       - name: Dockerfile present
         if: steps.kind.outputs.kind == 'container'
         run: |
-          [ -f "$APP_DIR/Dockerfile" ] && exit 0
-          echo "::error::No Dockerfile in '$APP_DIR'. Start from templates/ in the pipeline kit."; exit 1
+          [ -f "${DOCKERFILE:-$APP_DIR/Dockerfile}" ] && exit 0
+          echo "::error::No Dockerfile at '${DOCKERFILE:-$APP_DIR/Dockerfile}'. Start from templates/ in the pipeline kit."; exit 1
       - name: Build
         if: steps.kind.outputs.kind == 'container'
-        run: docker build --build-arg "APP_VERSION=${GITHUB_SHA::7}" -t app:ci "$APP_DIR"
+        run: |
+          opts=(); [ -z "$DOCKERFILE" ] || opts+=(-f "$DOCKERFILE"); [ -z "$BUILD_TARGET" ] || opts+=(--target "$BUILD_TARGET")
+          docker build ${opts[@]+"${opts[@]}"} --build-arg "APP_VERSION=${GITHUB_SHA::7}" -t app:ci "${BUILD_CONTEXT:-$APP_DIR}"
       - name: Scan the image (fixable HIGH/CRITICAL vulnerabilities, and secrets baked into any layer)
         if: steps.kind.outputs.kind == 'container'
         run: |
@@ -166,20 +229,45 @@ jobs:
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "aquasec/trivy:$TRIVY_VERSION" \
             image --format cyclonedx --output /out/sbom.cdx.json --no-progress app:ci
+      - name: The image for the migrate command has no secrets either (apps.yml migrate.target)
+        if: steps.kind.outputs.kind == 'container' && matrix.app.migrate_target != ''
+        env:
+          MIGRATE_TARGET: ${{ matrix.app.migrate_target }}
+        run: |
+          opts=(); [ -z "$DOCKERFILE" ] || opts+=(-f "$DOCKERFILE")
+          docker build ${opts[@]+"${opts[@]}"} --target "$MIGRATE_TARGET" -t app-migrate:ci "${BUILD_CONTEXT:-$APP_DIR}"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "aquasec/trivy:$TRIVY_VERSION" \
+            image --scanners secret --exit-code 1 --no-progress app-migrate:ci
       - if: steps.kind.outputs.kind == 'container'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sbom
+          name: ${{ matrix.app.name && format('sbom-{0}', matrix.app.name) || 'sbom' }}
           path: sbom.cdx.json
           retention-days: 90
       - name: Starts and answers /health
         if: steps.kind.outputs.kind == 'container'
         env:
-          PORT: ${{ vars.APP_PORT || '8080' }}
+          PORT: ${{ matrix.app.port || vars.APP_PORT || '8080' }}
+          HEALTH: ${{ matrix.app.health || '/health' }}
         run: |
           docker run -d --name app -p 8080:"$PORT" -e PORT="$PORT" -e APP_ENV=ci -e APP_VERSION="${GITHUB_SHA::7}" app:ci
           for _ in $(seq 1 30); do
-            curl -fsS http://localhost:8080/health && exit 0
+            curl -fsS "http://localhost:8080$HEALTH" && exit 0
             sleep 2
           done
-          docker logs app; echo "::error::The container did not answer GET /health within 60 seconds."; exit 1
+          docker logs app; echo "::error::The container did not answer GET $HEALTH within 60 seconds."; exit 1
+
+  all:
+    # apps.yml only: one check that is green when every app's checks are, whichever apps ran. Require this one
+    # (and not the per-app checks) in the branch rules: infra/github-settings.sh does that when apps.yml exists.
+    name: CI · all apps
+    needs: [apps, test, image]
+    if: always() && needs.apps.outputs.multi == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ needs.apps.result }} ${{ needs.test.result }} ${{ needs.image.result }}
+        run: |
+          echo "Which apps, tests, image: $RESULTS"
+          case " $RESULTS " in *" failure "*|*" cancelled "*) echo "::error::A check of one of the apps failed; see the jobs above."; exit 1;; esac

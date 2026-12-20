@@ -1,0 +1,20 @@
+# Two apps in one repository, sharing a package. Copy this folder's contents to the root of a repository made from the
+# template (or answer the template's `apps` question) and each app gets its own checks, preview and release.
+shared:            # a change here rebuilds every app
+  - packages/**
+apps:
+  - name: api
+    dir: apps/api
+    context: .     # the Dockerfile copies packages/ too, so it builds from the repository root
+    port: 8080
+    health: /health
+  - name: web
+    dir: apps/web
+    context: .
+    target: app    # the stage of apps/web/Dockerfile that runs the app
+    port: 8080
+    health: /api/health
+    migrate:       # run once with the new image before it starts (targets that support it: vm-docker-tunnel)
+      command: node apps/web/migrate.js
+      target: tools
+    seed: node apps/web/migrate.js --seed   # previews only: sample data in the preview's own database

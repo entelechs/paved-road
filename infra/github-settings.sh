@@ -42,10 +42,15 @@ apply_ruleset() { # apply_ruleset JSON: create or update the ruleset with that n
   if [ -n "$id" ]; then echo "$json" | gh api -X PUT "repos/$GH_REPO/rulesets/$id" --input - --silent && echo "  updated: $name"
   else echo "$json" | gh api -X POST "repos/$GH_REPO/rulesets" --input - --silent && echo "  created: $name"; fi
 }
-ruleset=$(jq --argjson n "$REVIEWERS" --arg signed "${SIGNED_COMMITS:-false}" '
+# several apps (apps.yml): CI runs per app, and the one check "CI · all apps" stands for all of them
+apps=false; [ -f "$HERE/apps.yml" ] && apps=true
+ruleset=$(jq --argjson n "$REVIEWERS" --arg signed "${SIGNED_COMMITS:-false}" --arg apps "$apps" '
   (.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count) = $n
   | if $n == 0 then (.rules[] | select(.type == "pull_request") | .parameters.require_code_owner_review) = false else . end
-  | if $signed == "true" then .rules += [{"type": "required_signatures"}] else . end' \
+  | if $signed == "true" then .rules += [{"type": "required_signatures"}] else . end
+  | if $apps == "true" then (.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks) |=
+      ([.[] | select(.context != "Build · lint · tests" and .context != "What goes live · build and scan")] + [{"context": "CI · all apps"}])
+    else . end' \
   "$HERE/.github/rulesets/main.json")
 apply_ruleset "$ruleset"
 apply_ruleset "$(cat "$HERE/.github/rulesets/release-tags.json")"   # the audit trail cannot be moved or deleted

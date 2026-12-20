@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { monthRange, parseRelease, fourEyes, inRange, table, aiAgent } from './report.mjs';
+import { monthRange, parseRelease, fourEyes, inRange, table, aiAgent, appOf, perApp } from './report.mjs';
 
 test('month range: given and default (previous month, across a year)', () => {
   const r = monthRange('2026-02');
@@ -46,4 +46,12 @@ test('AI agents are recognised by their app login', () => {
   assert.equal(aiAgent('Copilot'), 'Copilot');
   assert.equal(aiAgent('alice'), '');
   assert.equal(aiAgent('acme-ai[bot]', 'acme-ai[bot]'), 'acme-ai[bot]');
+});
+
+test('releases per app (apps.yml tags release-<app>-<n>)', () => {
+  assert.equal(appOf('release-12'), '');
+  assert.equal(appOf('release-shop-12'), 'shop');
+  assert.equal(appOf('release-shop-a-3'), 'shop-a');
+  assert.equal(perApp([{ tag: 'release-1' }]), '');
+  assert.equal(perApp([{ tag: 'release-shop-2' }, { tag: 'release-fleet-3' }, { tag: 'release-shop-4' }]), 'shop 2, fleet 1');
 });

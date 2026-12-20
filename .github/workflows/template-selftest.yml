@@ -20,9 +20,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Unit tests (guards, report, AI review, example app)
+      - name: Unit tests (guards, report, apps.yml, AI review, example apps)
         run: |
-          node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.js
+          node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs .github/deploy/*.test.mjs examples/hello-node/*.test.js examples/two-apps/apps/*/*.test.js
           (cd .github/ai-review && npm ci --silent && node --test)
           # the summary comment opens with the change overview, then the findings
           (cd .github/ai-review && node review.mjs publish --results test-fixtures --dry-run > /tmp/review.json \
@@ -56,3 +56,21 @@ jobs:
             test -e "/tmp/copy/$kept" || { echo "::error::$kept is missing from a client copy"; exit 1; }
           done
           echo "Copy OK: $(find /tmp/copy -type f | wc -l) files"
+          test ! -e /tmp/copy/apps.yml || { echo "::error::a one-app copy must not get apps.yml"; exit 1; }
+          (cd /tmp/copy && GITHUB_OUTPUT=/tmp/one node .github/deploy/apps.mjs matrix >/dev/null && grep -qx 'multi=false' /tmp/one) && echo "one app: as before"
+      - name: A Copier copy with several apps (apps.yml) selects the apps a change touches, and builds them
+        run: |
+          pipx run copier copy --defaults --vcs-ref HEAD --data app_name=selftest --data apps=api,web . /tmp/apps
+          grep -q 'name: web' /tmp/apps/apps.yml
+          (cd /tmp/apps && GITHUB_OUTPUT=/tmp/gen node .github/deploy/apps.mjs matrix >/dev/null && grep -qx 'names=api,web' /tmp/gen) && echo "generated apps.yml: ok"
+          cp -R examples/two-apps/apps examples/two-apps/packages examples/two-apps/apps.yml /tmp/apps/
+          cd /tmp/apps
+          names() { printf '%s\n' "$@" > /tmp/changed; : > /tmp/o; CHANGED_FILES=/tmp/changed GITHUB_OUTPUT=/tmp/o node .github/deploy/apps.mjs matrix >/dev/null; sed -n 's/^names=//p' /tmp/o; }
+          check() { [ "$1" = "$2" ] || { echo "::error::$3: expected '$2', got '$1'"; exit 1; }; echo "ok  $3"; }
+          check "$(names apps/web/server.js)" web "a change in one app checks only that app"
+          check "$(names packages/greeting/index.js)" api,web "a shared package checks every app"
+          check "$(names README.md docs/x.md)" "" "a change outside the apps checks none"
+          check "$(names .github/workflows/ci.yml)" api,web "a pipeline change checks every app"
+          DEPLOY_TARGET=vm-docker APP_DIR=apps/web DOCKERFILE=apps/web/Dockerfile BUILD_CONTEXT=. BUILD_TARGET=app \
+            MIGRATE_TARGET=tools VERSION=selftest OUT=/tmp/webbuild .github/deploy/build.sh
+          docker image inspect app:local app-migrate:local --format '{{.Config.Cmd}}'
