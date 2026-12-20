@@ -4,6 +4,24 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.16.0: several apps in one repository
+- Optional `apps.yml` in the repository root lists the apps of a monorepo: folder, Dockerfile, build context and
+  stage, port, health path, kind, CI command, and an optional `migrate` command (with its own Dockerfile stage) and
+  `seed`. Without the file nothing changes: one app in `APP_DIR`.
+- CI, Preview, Release and Rollback run once per app (a job matrix). A pull request checks and previews only the apps
+  it changes; `shared` paths (a UI package, the lock file) rebuild all of them. `CI · all apps` is the one check to
+  require: `infra/github-settings.sh` switches to it when `apps.yml` exists.
+- Release takes the apps changed since their own last release, or the ones named in the new **apps** input. Each app
+  is released in its own job and tagged `release-<app>-<n>`; one failing app does not stop or touch the others.
+  Rollback has an **app** input. Four eyes compares against each app's own last tag. The monthly report counts
+  releases per app.
+- Variables per app: `<APP>_<NAME>` (e.g. `SHOP_PRODUCTION_HOST`) wins over `<NAME>`. Adapters get `APP_JSON`,
+  `app_field`, and an optional `migrate` command; `build.sh` reads `DOCKERFILE`, `BUILD_CONTEXT`, `BUILD_TARGET`
+  and `MIGRATE_TARGET`.
+- With one app, each workflow has one extra short job ("Which apps", a few seconds); the checks keep their names.
+- New Copier question `apps` (names, comma-separated) writes a starting `apps.yml`. New example `examples/two-apps`,
+  tested by the template's self-test. Course lesson 14.
+
 ## v0.15.0: websites on Cloudflare Workers
 - New target `cloudflare-workers`, for a website with a small server part in the same Worker (a contact form,
   redirects, security headers, KV or email bindings). Previews and the release candidate are Worker versions with an
