@@ -30,6 +30,8 @@ jobs:
     env:
       VARS_JSON: ${{ toJSON(vars) }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}         # Cloudflare Access service token (vm-docker-tunnel SSH)
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
       REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
       PROTECTION_BYPASS_SECRET: ${{ secrets.PROTECTION_BYPASS_SECRET }}

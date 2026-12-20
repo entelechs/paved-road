@@ -1,0 +1,16 @@
+# Caddy behind the tunnel: plain HTTP inside the Docker network; Cloudflare does HTTPS and the sign-in (Access).
+# The pipeline writes one file per app and per preview into sites/ and reloads Caddy without dropping requests.
+{
+	auto_https off
+	admin localhost:2019
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+import sites/*.caddy
+
+# any other host name that reaches the tunnel
+:80 {
+	respond "Not found" 404
+}
