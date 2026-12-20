@@ -87,6 +87,17 @@ test('globs', () => {
   assert.ok(glob('package-lock.json').test('package-lock.json'));
   assert.ok(!glob('package-lock.json').test('apps/shop/package-lock.json'));
   assert.ok(!glob('apps/*.ts').test('apps/x/y.ts'));
+  assert.ok(glob('apps/*.ts').test('apps/y.ts'));
+  assert.ok(glob('./packages/*/src/**').test('packages/ui/src/a/b.ts'));
+  assert.ok(!glob('packages/*/src/**').test('packages/ui/test/a.ts'));
+  assert.ok(glob('packages/**/index.?s').test('packages/index.js'));
+  assert.ok(!glob('packages/**/index.?s').test('packages/a/index.mjs'));
+  assert.ok(glob('*.config.*').test('vite.config.ts'));
+  assert.ok(!glob('*.config.*').test('apps/vite.config.ts'));
+  assert.ok(!glob('packages').test('packages-old/a.ts'));
+  // regular expression characters are plain text in a glob
+  assert.ok(glob('a+b/(x).[ts]').test('a+b/(x).[ts]'));
+  assert.ok(!glob('a.b').test('axb'));
 });
 
 test('which apps a change touches', () => {
@@ -126,6 +137,7 @@ test('the last release tag of an app', () => {
   assert.equal(lastTag('shop', tags), 'release-shop-10');
   assert.equal(lastTag('shop-a', tags), 'release-shop-a-11');
   assert.equal(lastTag('web', tags), '');
+  assert.equal(lastTag('fleet', [...tags, 'release-fleet-2x', 'release-fleet-', 'xrelease-fleet-9']), 'release-fleet-2');
 });
 
 test('without apps.yml: one app, the variables decide as before', () => {

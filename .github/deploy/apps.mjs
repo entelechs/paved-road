@@ -175,19 +175,34 @@ export function readApps(doc) {
   return { shared: list(doc.shared, 'shared'), apps };
 }
 
-// a glob as a regular expression: ** any path, * any name part, ? one character
-export function glob(pattern) {
-  let re = '';
-  const p = pattern.replace(/^\.\//, '');
-  for (let i = 0; i < p.length; i++) {
-    const c = p[i];
-    if (c === '*' && p[i + 1] === '*') { re += p[i + 2] === '/' ? '(?:.*/)?' : '.*'; i += p[i + 2] === '/' ? 2 : 1; }
-    else if (c === '*') re += '[^/]*';
-    else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+// one path segment against one glob segment: * any run of characters, ? one character (no RegExp)
+function segment(pat, name) {
+  let p = 0, n = 0, star = -1, back = 0;
+  while (n < name.length) {
+    if (p < pat.length && (pat[p] === '?' || pat[p] === name[n])) { p++; n++; }
+    else if (p < pat.length && pat[p] === '*') { star = p++; back = n; }
+    else if (star >= 0) { p = star + 1; n = ++back; }
+    else return false;
   }
-  // a folder name matches everything below it
-  return new RegExp(`^${re}(?:/.*)?$`);
+  while (pat[p] === '*') p++;
+  return p === pat.length;
+}
+
+// segments of the pattern against segments of the path; ** is any number of folders.
+// When the pattern runs out first, the rest is below a matched folder: a folder name matches everything below it.
+function walk(pat, path, i = 0, j = 0) {
+  if (i === pat.length) return true;
+  if (pat[i] === '**') {
+    for (let k = j; k <= path.length; k++) if (walk(pat, path, i + 1, k)) return true;
+    return false;
+  }
+  return j < path.length && segment(pat[i], path[j]) && walk(pat, path, i + 1, j + 1);
+}
+
+// a glob: ** any path, * any name part, ? one character. Returns { test(path) }.
+export function glob(pattern) {
+  const pat = pattern.replace(/^\.\//, '').split('/').filter(Boolean);
+  return { test: (file) => walk(pat, String(file).replace(/^\.\//, '').split('/').filter(Boolean)) };
 }
 
 // does this changed path rebuild this app?
@@ -200,8 +215,10 @@ export function touches(app, file, shared = []) {
 
 // the last release tag of an app: release-<app>-<n> with the highest n
 export function lastTag(app, tags) {
-  const re = new RegExp(`^release-${app}-(\\d+)$`);
-  return tags.map((t) => [t, t.match(re)?.[1]]).filter(([, n]) => n).sort((a, b) => Number(b[1]) - Number(a[1]))[0]?.[0] || '';
+  const prefix = `release-${app}-`;
+  return tags
+    .filter((t) => t.startsWith(prefix) && /^\d+$/.test(t.slice(prefix.length)))
+    .sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length)))[0] || '';
 }
 
 // the matrix entries: every app, with `changed`, filtered by `only` ('' = the changed ones)
