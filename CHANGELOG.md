@@ -4,6 +4,12 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## Unreleased
+- The production health check (`monitor.yml`) runs every hour instead of every 15 minutes. Every 15 minutes cost
+  about 2,900 GitHub Actions minutes a month (each run counts as at least one minute), more than GitHub Free (2,000)
+  or Team (3,000) include for private repositories; hourly costs about 720. The cloud's own availability test
+  (Azure Monitor, Cloud Monitoring, the platform's alerts) stays the real alarm.
+
 ## v0.17.2: the AI review moves to `tools/ai-review`
 - The reviewer's code moved from `.github/ai-review` to `tools/ai-review`. GitHub refuses a Dependabot pull request
   that changes files under `.github/` unless it comes from the GitHub Actions updater, so the reviewer's packages

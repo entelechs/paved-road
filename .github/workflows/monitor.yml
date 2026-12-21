@@ -1,11 +1,12 @@
-# After live: check production every 15 minutes and open (or update) an issue when it is down.
+# After live: check production every hour and open (or update) an issue when it is down. Hourly costs about 720
+# Actions minutes a month; every 15 minutes would cost about 2,900, more than most GitHub plans include.
 # GitHub schedules can run a few minutes late; for alerting within a minute, add an Azure Monitor availability test
 # (Application Insights) on the same /health address. That is the real alarm; this is the safety net.
 name: Monitor
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '7 * * * *' # every hour, at :07 (on the hour GitHub is busiest and starts late)
   workflow_dispatch:
 
 permissions:
