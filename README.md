@@ -219,7 +219,7 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 | When something is wrong | [`docs/runbooks/`](docs/runbooks/README.md): incidents, alerts, restores, database changes |
 | Hosting on a platform | [`infra/vercel/`](infra/vercel/README.md), [`infra/cloudflare-pages/`](infra/cloudflare-pages/README.md), [`infra/render/`](infra/render/README.md), [`infra/fly/`](infra/fly/README.md): checklists, 10 to 15 minutes |
 | Adding a cloud provider | [`.github/deploy/README.md`](.github/deploy/README.md): the eleven-command adapter contract |
-| AI review with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, self-hosted |
+| AI review with other models | [`tools/ai-review/README.md`](tools/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, self-hosted |
 | AI agents (Claude, Codex, Copilot, Gemini, ...) | [`docs/ai-agents.md`](docs/ai-agents.md): which official apps, and how the road keeps them in line |
 | Laptop policy for Claude Code | [`templates/claude/README.md`](templates/claude/README.md) |
 | The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node), [`examples/hello-site`](examples/hello-site), [`examples/two-apps`](examples/two-apps) |
@@ -233,9 +233,9 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
   deploy/             run.sh, build.sh, and one adapter per provider (containers and sites)
   guardrails/         new-package and database checks, with tests
   report/             the monthly evidence report, with tests
-  ai-review/          multi-model review
   rulesets/           pull request and release-tag rules, applied by infra/github-settings.sh
 infra/                set-up scripts; Azure as Bicep with apply.sh
+tools/ai-review/      multi-model review (outside .github/, so Dependabot can update its packages)
 templates/            Dockerfiles, the /health contract, Claude Code laptop policy
 docs/
   pipeline.md         the guide for teams working in a copy

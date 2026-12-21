@@ -9,7 +9,7 @@
 # - nothing from the pull request runs here: Claude may only read and edit files, no commands. The fix is tested by
 #   the normal checks, which run again on the new commit without these secrets
 # - Claude cannot push; this workflow commits, after refusing any change to the pipeline paths (.github/, infra/,
-#   Dockerfile, AGENTS.md, CLAUDE.md, .claude/) and any diff that contains one of this job's secrets
+#   tools/ai-review/, Dockerfile, AGENTS.md, CLAUDE.md, .claude/) and any diff that contains one of this job's secrets
 # - at most AI_FIX_MAX attempts per pull request (default 2), then it asks a person
 # - it never skips, disables or loosens a check: a "fix" that does is refused
 # Needs: the secret ANTHROPIC_API_KEY and the Claude GitHub App on the repository (its commits re-run the checks;
@@ -118,7 +118,7 @@ jobs:
 
             Rules:
             - Fix the real cause in the application code or its tests. Keep the change as small as possible.
-            - Never edit .github/, infra/, any Dockerfile, AGENTS.md, CLAUDE.md or .claude/. Such changes are refused.
+            - Never edit .github/, infra/, tools/ai-review/, any Dockerfile, AGENTS.md, CLAUDE.md or .claude/. Such changes are refused.
             - Never skip, disable, delete or loosen a test, a check or a rule to make it pass. If the check is right
               and the code cannot be fixed safely, or the failure is a false positive, change nothing and say so.
             - No new dependencies unless the failure is exactly a missing one.
@@ -165,7 +165,7 @@ jobs:
           fi
 
           # the guard: refuse pipeline paths, whatever the model did
-          blocked=$(printf '%s\n' "$files" | grep -E '^(\.github/|infra/|\.claude/|AGENTS\.md$|CLAUDE\.md$)|(^|/)Dockerfile[^/]*$' || true)
+          blocked=$(printf '%s\n' "$files" | grep -E '^(\.github/|infra/|tools/ai-review/|\.claude/|AGENTS\.md$|CLAUDE\.md$)|(^|/)Dockerfile[^/]*$' || true)
           if [ -n "$blocked" ]; then
             comment "🛠️ **AI fix refused:** the proposed fix changed protected pipeline files ($(echo "$blocked" | tr '\n' ' ')). Nothing was pushed. A person needs to look: $RUN_URL"
             exit 1

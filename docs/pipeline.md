@@ -147,7 +147,7 @@ are most likely to change:
 | `MIN_AGE_DAYS` | `14` | minimum age of a new package |
 | `DEPS_ALLOW` | none | your own packages that skip the age check, e.g. `@acme/*` |
 | `PRODUCTION_URL` | none | set once live: starts monitoring and the weekly scan |
-| `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, one per line: Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, self-hosted (`.github/ai-review/README.md`) |
+| `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, one per line: Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, self-hosted (`tools/ai-review/README.md`) |
 | `AI_FIX` | off | `true`: Claude fixes failing checks on pull requests (needs `ANTHROPIC_API_KEY` and the Claude GitHub App) |
 | `AI_FIX_MAX` | `2` | automatic fix attempts per pull request before it asks a person |
 | `AI_AGENT_LOGINS` | none | extra AI agent app logins for the monthly report, e.g. `acme-ai[bot]` |
