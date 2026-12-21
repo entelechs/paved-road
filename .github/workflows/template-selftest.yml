@@ -23,9 +23,9 @@ jobs:
       - name: Unit tests (guards, report, apps.yml, AI review, example apps)
         run: |
           node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs .github/deploy/*.test.mjs examples/hello-node/*.test.js examples/two-apps/apps/*/*.test.js
-          (cd .github/ai-review && npm ci --silent && node --test)
+          (cd tools/ai-review && npm ci --silent && node --test)
           # the summary comment opens with the change overview, then the findings
-          (cd .github/ai-review && node review.mjs publish --results test-fixtures --dry-run > /tmp/review.json \
+          (cd tools/ai-review && node review.mjs publish --results test-fixtures --dry-run > /tmp/review.json \
             && jq -r .summary /tmp/review.json | grep -q 'What this pull request changes' \
             && jq -r .summary /tmp/review.json | grep -q 'Test it on the preview' && echo "overview: ok")
       - name: The example app uses the Dockerfile template unchanged

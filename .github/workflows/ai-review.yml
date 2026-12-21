@@ -76,7 +76,11 @@ jobs:
         with:
           path: tool
           ref: ${{ github.event.pull_request.base.sha }}
-          sparse-checkout: .github/ai-review
+          # tools/, not .github/: Dependabot may not change files under .github/. The old place is still read from a
+          # base branch that has not moved yet.
+          sparse-checkout: |
+            tools/ai-review
+            .github/ai-review
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -84,9 +88,10 @@ jobs:
       - name: Install the reviewer
         id: tool
         run: |
-          dir=tool/.github/ai-review
+          dir=tool/tools/ai-review
+          [ -f "$dir/review.mjs" ] || dir=tool/.github/ai-review
           # the very first PR that adds the reviewer has no base copy yet: use its own
-          [ -f "$dir/review.mjs" ] || dir=pr/.github/ai-review
+          [ -f "$dir/review.mjs" ] || dir=pr/tools/ai-review
           npm ci --prefix "$dir" --no-audit --no-fund --omit=dev
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
       - name: Diff
@@ -154,19 +159,27 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
-          sparse-checkout: .github/ai-review
+          sparse-checkout: |
+            tools/ai-review
+            .github/ai-review
           persist-credentials: false
       - name: Fall back to the PR's copy on the very first run
-        if: ${{ hashFiles('.github/ai-review/review.mjs') == '' }}
+        if: ${{ hashFiles('tools/ai-review/review.mjs', '.github/ai-review/review.mjs') == '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          sparse-checkout: .github/ai-review
+          sparse-checkout: tools/ai-review
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci --prefix .github/ai-review --no-audit --no-fund --omit=dev
+      - name: Install the reviewer
+        id: tool
+        run: |
+          dir=tools/ai-review
+          [ -f "$dir/review.mjs" ] || dir=.github/ai-review
+          npm ci --prefix "$dir" --no-audit --no-fund --omit=dev
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ai-review-*
@@ -179,6 +192,7 @@ jobs:
           FAIL_ON: ${{ vars.AI_REVIEW_FAIL_ON || 'none' }}
           MIN_AGREE: ${{ vars.AI_REVIEW_MIN_AGREE || '1' }}
           MAX_INLINE: ${{ vars.AI_REVIEW_MAX_INLINE || '15' }}
+          DIR: ${{ steps.tool.outputs.dir }}
         run: |
-          node .github/ai-review/review.mjs publish --results results \
+          node "$DIR/review.mjs" publish --results results \
             --fail-on "$FAIL_ON" --min-agree "$MIN_AGREE" --max-inline "$MAX_INLINE"

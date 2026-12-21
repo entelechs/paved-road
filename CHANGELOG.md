@@ -4,6 +4,15 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.17.2: the AI review moves to `tools/ai-review`
+- The reviewer's code moved from `.github/ai-review` to `tools/ai-review`. GitHub refuses a Dependabot pull request
+  that changes files under `.github/` unless it comes from the GitHub Actions updater, so the reviewer's packages
+  never got their updates: the monthly check failed with "The request contains invalid or unauthorized changes".
+- `ai-review.yml` still reads the old place from a base branch that has not moved yet, so the pull request that
+  brings this change in is reviewed by the base branch's reviewer as before.
+- `tools/ai-review/` is protected like `.github/`: the reviewer owns it in `CODEOWNERS`, and the AI fix refuses
+  changes to it.
+
 ## v0.17.1: health checks through Cloudflare Access
 - The checks GitHub runs against production (release: health and security headers; the monitor) send an Access
   service token when the repository secrets `HEALTH_ACCESS_CLIENT_ID` and `HEALTH_ACCESS_CLIENT_SECRET` exist, via

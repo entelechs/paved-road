@@ -37,8 +37,8 @@ them. The AI review on every pull request checks changes against this file. Keep
 
 This repository runs on the [paved road](docs/pipeline.md). Agents may read the pipeline, never weaken it.
 
-- Do not edit `.github/`, `infra/`, `Dockerfile`, `AGENTS.md`, `CLAUDE.md` or `.claude/` unless the person you work
-  for asks for exactly that. Those paths need the reviewer's approval anyway (`.github/CODEOWNERS`).
+- Do not edit `.github/`, `infra/`, `tools/ai-review/`, `Dockerfile`, `AGENTS.md`, `CLAUDE.md` or `.claude/` unless
+  the person you work for asks for exactly that. Those paths need the reviewer's approval anyway (`.github/CODEOWNERS`).
 - Never disable, skip or loosen a check to make a pull request pass. Fix the cause, or explain why it is a false
   positive and let a person decide.
 - Never push to `main`, merge, release, roll back or touch cloud resources. People do that, through GitHub.
