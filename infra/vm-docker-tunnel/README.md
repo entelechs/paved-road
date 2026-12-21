@@ -52,12 +52,14 @@ GitHub repository made from the template.
 |---|---|---|
 | SSH for deploys | `ssh.<domain>` | **Service Auth** with a new service token `github-deploy` only (no people) |
 | Each app | `shop.<domain>` | Allow: your company sign-in, the group that uses it |
-| Health check of each app | `shop.<domain>/health` (or the app's `health` path) | **Bypass**, Everyone: the release checks the version from GitHub; `/health` holds no data |
+| Health check of each app | `shop.<domain>/health` (or the app's `health` path) | **Service Auth** with a second service token `github-health` only. The release and the monitor check the version from GitHub with it; that token reaches nothing else. (A **Bypass** for Everyone also works, but makes the version public.) |
 | Previews | `pr-*.<domain>` | Allow: the people who test (e.g. the IT group). One wildcard covers every app and pull request |
 
 Access wildcards stand for part of one label: `pr-*.<domain>` covers `pr-12-shop.<domain>`, not `a.b.<domain>`.
 Save the service token's Client ID and Secret: they become the GitHub secrets `CF_ACCESS_CLIENT_ID` and
-`CF_ACCESS_CLIENT_SECRET`. The app can check the Access token itself as well (header `Cf-Access-Jwt-Assertion`).
+`CF_ACCESS_CLIENT_SECRET` (in the environments `preview` and `production`). Those of `github-health` become the
+repository secrets `HEALTH_ACCESS_CLIENT_ID` and `HEALTH_ACCESS_CLIENT_SECRET`: repository level, because the
+monitor runs without an environment. The app can check the Access token itself as well (header `Cf-Access-Jwt-Assertion`).
 
 ## 3. The VM
 
