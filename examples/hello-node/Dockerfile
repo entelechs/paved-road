@@ -1,12 +1,12 @@
 # A copy of templates/Dockerfile.node, unchanged below this comment, so the template CI tests the real template.
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-alpine
+FROM node:25-alpine
 # The app needs node, not the package managers: removing them removes their known vulnerabilities from the image
 # Alpine fixes reach its package mirror days before a new base image: take them at build time
 RUN apk upgrade --no-cache \
