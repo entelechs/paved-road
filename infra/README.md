@@ -12,6 +12,7 @@ Scripts you run by hand, a few times in an app's life. The pipeline itself never
 | [`vm-docker/bootstrap.sh`](vm-docker/bootstrap.sh) | once per server, to host on a Linux VM with Docker | the server's admin |
 | [`vercel/README.md`](vercel/README.md) | once, to host a static website on Vercel (a checklist, no script) | the client's Vercel team owner |
 | [`cloudflare-pages/README.md`](cloudflare-pages/README.md) | once, to host a static website on Cloudflare Pages (a checklist) | the client's Cloudflare admin |
+| [`cloudflare-workers/README.md`](cloudflare-workers/README.md) | once, to host a website with a Worker (forms, redirects, bindings) on Cloudflare Workers (a checklist) | the client's Cloudflare admin |
 | [`render/README.md`](render/README.md) | once, to run an app on Render (a checklist) | the client's Render workspace owner |
 | [`fly/README.md`](fly/README.md) | once, to run an app on Fly.io (a checklist) | the client's Fly.io organization owner |
 | [`update-from-template.sh`](update-from-template.sh) | when a newer template version matters: opens a pull request with it | a developer |

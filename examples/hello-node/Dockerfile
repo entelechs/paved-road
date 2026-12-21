@@ -8,7 +8,9 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
 # The app needs node, not the package managers: removing them removes their known vulnerabilities from the image
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+# Alpine fixes reach its package mirror days before a new base image: take them at build time
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080

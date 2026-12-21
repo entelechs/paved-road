@@ -4,6 +4,17 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.15.0: websites on Cloudflare Workers
+- New target `cloudflare-workers`, for a website with a small server part in the same Worker (a contact form,
+  redirects, security headers, KV or email bindings). Previews and the release candidate are Worker versions with an
+  alias, behind Cloudflare Access; a release gives the checked version 100% of traffic, and rollback goes back to a
+  version Cloudflare keeps. Set-up checklist `infra/cloudflare-workers/`.
+- The Worker is bundled in the build job without credentials (`build/worker`), and the deploy job uploads that bundle
+  with `--no-bundle`: no build step of a pull request runs next to the token. The secret scan now covers all of
+  `build/`, so the bundle too. New optional variable `WRANGLER_CONFIG`; `kind.sh target` prints `DEPLOY_TARGET`.
+- `github-settings.sh` with `REVIEWERS=0` (a one-person team) also turns off code-owner review, which otherwise
+  still blocked the only maintainer's own pipeline changes.
+
 ## v0.14.0: official AI agents only
 - Only official AI agent apps change code (Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q), each
   under its own name. The `@kimi`, `@deepseek`, ... mentions and the AI fix with other models (v0.12.0/v0.13.0) are
