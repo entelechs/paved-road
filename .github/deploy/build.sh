@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build what goes live, in a job without any credentials. What it builds depends on the adapter (kind.sh):
 #   container  the image app:local from $APP_DIR/Dockerfile (with SAVE=1 also saved to $OUT/image.tar.gz)
+#              Several apps (apps.yml) may set DOCKERFILE, BUILD_CONTEXT and BUILD_TARGET, and MIGRATE_TARGET: a second
+#              stage built as app-migrate:local, for the app's migrate command
 #   site       the static files in $OUT/site, plus version.json so the pipeline can tell which commit is live
 #   source     the committed files of $APP_DIR in $OUT/source (git archive: nothing untracked, no .git); the platform
 #              builds them and gives the app APP_VERSION, which it returns on /health
@@ -22,9 +24,16 @@ kind=$("$HERE/kind.sh")
 mkdir -p "$OUT"
 
 if [ "$kind" = container ]; then
-  docker build --build-arg "APP_VERSION=$VERSION" -t app:local "$APP_DIR"
-  if [ "${SAVE:-0}" = 1 ]; then docker save app:local | gzip > "$OUT/image.tar.gz"; fi
-  echo "Built the image app:local ($VERSION)."
+  opts=(); [ -z "${DOCKERFILE:-}" ] || opts+=(-f "$DOCKERFILE")
+  ctx=${BUILD_CONTEXT:-$APP_DIR}
+  images=(app:local)
+  docker build ${opts[@]+"${opts[@]}"} ${BUILD_TARGET:+--target "$BUILD_TARGET"} --build-arg "APP_VERSION=$VERSION" -t app:local "$ctx"
+  if [ -n "${MIGRATE_TARGET:-}" ]; then
+    docker build ${opts[@]+"${opts[@]}"} --target "$MIGRATE_TARGET" --build-arg "APP_VERSION=$VERSION" -t app-migrate:local "$ctx"
+    images+=(app-migrate:local)
+  fi
+  if [ "${SAVE:-0}" = 1 ]; then docker save "${images[@]}" | gzip > "$OUT/image.tar.gz"; fi
+  echo "Built ${images[*]} ($VERSION)."
   exit 0
 fi
 

@@ -1,0 +1,11 @@
+# Several apps in one repository. Each app gets its own checks, preview and release (tag release-<app>-<n>), and a pull
+# request only checks the apps it changes. Fields and defaults: docs/pipeline.md, "Several apps in one repository".
+shared:              # a change here rebuilds every app
+  - packages/**
+apps:
+{%- for name in apps.split(',') %}
+  - name: {{ name | trim }}
+    dir: apps/{{ name | trim }}
+    port: 8080
+    health: /health
+{%- endfor %}

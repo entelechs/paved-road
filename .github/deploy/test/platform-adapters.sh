@@ -130,4 +130,21 @@ for run in vercel vercel:source cloudflare-pages cloudflare-workers render fly; 
       grep -q 'CF-Access-Client-Secret: bypass' "$STUB_LOG" || { echo "FAIL checks pass the Access service token" >&2; exit 1; }; echo "  ok  checks pass the Access service token" ;;
   esac
 done
+echo "apps.yml: the app's entry and its own variables"
+export GITHUB_OUTPUT="$S/out-apps"; : > "$GITHUB_OUTPUT"
+export VARS_JSON='{"DEPLOY_TARGET":"vercel","APP_NAME":"one","PRODUCTION_URL":"https://all.example","SHOP_PRODUCTION_URL":"https://shop.example","APP_PORT":"9000"}'
+APP_JSON='{"name":"shop","port":"3000","health":"/api/health","kind":"site"}' bash -c '. "$1/../lib.sh"; echo "$APP $PORT $HEALTH_PATH $DEPLOY_KIND"; cmd_live_url' _ "$HERE" > "$S/apps.txt"
+expect "name, port, health path and kind from apps.yml" "$(head -1 "$S/apps.txt")" "shop 3000 /api/health site"
+expect "SHOP_PRODUCTION_URL wins over PRODUCTION_URL" "$(o url)" https://shop.example
+APP_JSON='{"name":"fleet"}' bash -c '. "$1/../lib.sh"; echo "$APP $PORT $HEALTH_PATH"; cmd_live_url' _ "$HERE" > "$S/apps.txt"
+expect "without its own values an app falls back to the shared ones" "$(head -1 "$S/apps.txt") $(o url)" "fleet 9000 /version.json https://all.example"
+bash -c '. "$1/../lib.sh"; echo "$APP $PORT"' _ "$HERE" > "$S/apps.txt"
+expect "without apps.yml: APP_NAME and APP_PORT, as before" "$(cat "$S/apps.txt")" "one 9000"
+for bad in '{"name":"../x"}' '{"name":"a","port":"80;id"}' '{"name":"a","health":"/$(id)"}' '{"name":"a","kind":"vm"}'; do
+  if APP_JSON=$bad bash -c '. "$1/../lib.sh"' _ "$HERE" 2>/dev/null; then echo "FAIL accepted $bad" >&2; exit 1; fi
+done
+echo "  ok  refuses unsafe app entries"
+msg=$(APP_JSON='{"name":"shop","migrate":"x"}' bash -c '. "$1/../lib.sh"; cmd_migrate' _ "$HERE" 2>&1 || true)
+grep -q 'cannot run the migrate command' <<<"$msg" || { echo "FAIL a target without migrate support says so" >&2; exit 1; }
+echo "  ok  a target without migrate support says so"
 echo "platform adapters: all good"

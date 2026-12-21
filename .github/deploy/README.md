@@ -33,7 +33,10 @@ folder and `IMAGE` is that folder in every later command.
 ## The contract
 
 Every adapter is one file, `<target>/adapter.sh`, that defines these bash functions. `lib.sh` gives it `var NAME`,
-`need NAME`, `out key value`, `log`, `die`, `wait_health URL`, and `$APP`, `$PORT`, `$PREVIEW_NAME`, `$HEALTH_PATH`.
+`need NAME`, `out key value`, `log`, `die`, `wait_health URL`, `app_field NAME`, and `$APP`, `$PORT`, `$PREVIEW_NAME`,
+`$HEALTH_PATH`. With several apps (`apps.yml`) the workflows run every command once per app and pass its entry as
+`APP_JSON`: `$APP` is then the app's name, `var NAME` reads `<APP>_NAME` first, and `app_field migrate` (or `seed`)
+gives that field. Use `$APP` in every resource name, so apps never touch each other.
 An adapter whose previews are protected sets `HEALTH_CURL_ARGS` (for example a bypass header) for the checks.
 
 | Command | Input (env) | Output (`out`) | Must |
@@ -49,6 +52,10 @@ An adapter whose previews are protected sets `HEALTH_CURL_ARGS` (for example a b
 | `cmd_rollback` | `TARGET` (empty = previous) | `from`, `to` | traffic back within seconds, no rebuild |
 | `cmd_cleanup` | `CANDIDATE`, `LIVE` | | keep these two, stop older ones |
 | `cmd_live_url` | | `url` | default: variable `PRODUCTION_URL` |
+| `cmd_migrate` | `IMAGE`, `MIGRATE_IMAGE` | | optional (`apps.yml` `migrate`): run the command once, before `stage`; default: fail with a clear message |
+
+`build.sh` builds `app-migrate:local` next to `app:local` when the app has `migrate.target`; `push` then also returns
+`migrate_image`.
 
 The app side of the contract is in `templates/health.md`: a container on `$PORT`, `GET /health` with the version.
 

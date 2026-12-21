@@ -27,6 +27,18 @@ export function parseRelease(message) {
   return { by: by?.[1]?.trim() || '', reason: by?.[2]?.trim() || '', image: line('Image'), since: line('Changes since'), run: line('Run') };
 }
 
+// Several apps (apps.yml) tag each app on its own: release-<app>-<n>. The app of a tag, or '' for release-<n>.
+export function appOf(tag) {
+  return tag.match(/^release-([a-z][a-z0-9-]*)-\d+$/)?.[1] || '';
+}
+
+// releases per app, e.g. "shop 2, fleet 1"; empty when the repository has one app
+export function perApp(releases) {
+  const n = {};
+  for (const r of releases) { const a = appOf(r.tag); if (a) n[a] = (n[a] || 0) + 1; }
+  return Object.entries(n).map(([a, c]) => `${a} ${c}`).join(', ');
+}
+
 // AI agents with their own GitHub App, by login. Extend with the variable AI_AGENT_LOGINS (comma-separated).
 export const AI_AGENTS = {
   'claude[bot]': 'Claude', 'copilot': 'Copilot', 'copilot-swe-agent[bot]': 'Copilot',
@@ -129,7 +141,7 @@ async function main() {
   md.push(`# Evidence report ${range.label} · ${repo}`, '');
   md.push(`Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC from GitHub's own records; runs link to their details.`, '');
   md.push('## In short', '');
-  md.push(`- **${releases.length}** release(s) to production, **${rollbacks.filter((r) => r.conclusion === 'success').length}** rollback(s).`);
+  md.push(`- **${releases.length}** release(s) to production${perApp(releases) ? ` (${perApp(releases)})` : ''}, **${rollbacks.filter((r) => r.conclusion === 'success').length}** rollback(s).`);
   md.push(`- **${prs.length}** change(s) merged; **${prs.length - without.length}** approved by someone other than the author${without.length ? `, **${without.length} not** (see below)` : ''}.`);
   md.push(`- Opened by an AI agent: **${Object.values(byAgent).reduce((a, b) => a + b, 0)}**${Object.keys(byAgent).length ? ` (${Object.entries(byAgent).map(([a, n]) => `${a} ${n}`).join(', ')})` : ''}; each needs a person's approval, AI approvals do not count.`);
   md.push(`- Build and test checks: ${stat(ci)}. Security scans: ${stat(security)}.`);

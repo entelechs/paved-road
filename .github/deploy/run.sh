@@ -14,6 +14,7 @@
 #   rollback        give $TARGET (default: the previous version) all traffic → out: from, to
 #   cleanup         stop old versions, keep $CANDIDATE (now live) and $LIVE (previous)
 #   live_url        the public address of production                         → out: url
+#   migrate         run the app's migrate command (apps.yml) once with the new image, before stage
 # See README.md in this folder for the full contract and how to add a provider.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

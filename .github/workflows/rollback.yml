@@ -8,6 +8,9 @@ on:
       target:
         description: Version/revision to put live (empty = the previous one)
         required: false
+      app:
+        description: 'Only with apps.yml: the app to roll back (the others are not touched)'
+        required: false
 
 permissions:
   contents: read
@@ -47,6 +50,14 @@ jobs:
         with:
           ref: main # the deploy scripts as they are on main, whatever branch the button was pressed on
           persist-credentials: false
+      - name: Which app (apps.yml)
+        env:
+          NAME: ${{ inputs.app }}
+        run: |
+          if [ ! -f apps.yml ]; then exit 0; fi
+          [ -n "$NAME" ] || { echo "::error::This repository has several apps (apps.yml): name the app to roll back."; exit 1; }
+          j=$(node .github/deploy/apps.mjs get "$NAME")
+          echo "APP_JSON=$j" >> "$GITHUB_ENV"
       - uses: ./.github/actions/provider-login
         with:
           target: ${{ vars.DEPLOY_TARGET }}
@@ -59,4 +70,5 @@ jobs:
       - env:
           FROM: ${{ steps.rb.outputs.from }}
           TO: ${{ steps.rb.outputs.to }}
-        run: echo "### Rolled back \`$FROM\` → \`$TO\` by ${GITHUB_ACTOR}" >> "$GITHUB_STEP_SUMMARY"
+          NAME: ${{ inputs.app }}
+        run: echo "### Rolled back ${NAME:+$NAME }\`$FROM\` → \`$TO\` by ${GITHUB_ACTOR}" >> "$GITHUB_STEP_SUMMARY"

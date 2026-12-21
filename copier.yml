@@ -36,3 +36,10 @@ security_reviewer:
   type: str
   help: GitHub login or team who must approve changes to login, permissions, money and personal data
   default: "{{ reviewer }}"
+
+apps:
+  type: str
+  help: Several apps in this repository? Their names, separated by commas (writes apps.yml; empty = one app)
+  default: ""
+  validator: >-
+    {% if apps != apps | lower or ' ' in apps | replace(', ', ',') %}lowercase names without spaces, separated by commas{% endif %}

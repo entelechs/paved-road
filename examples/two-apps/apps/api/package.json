@@ -1,0 +1,8 @@
+{
+  "name": "api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "test": "node --test", "build": "node --check server.js" },
+  "license": "MIT"
+}
