@@ -1,7 +1,7 @@
 # Example for an ASP.NET Core app. Copy to the repo root as Dockerfile and set the project name.
 # Contract with the pipeline: listen on $PORT (default 8080), answer GET /health with JSON that contains APP_VERSION,
 # start without production secrets, run as a non-root user (the chiseled image has no root at all).
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
 RUN dotnet publish ./src/App/App.csproj -c Release -o /out
