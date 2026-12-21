@@ -261,9 +261,11 @@ jobs:
         env:
           URL: ${{ steps.url.outputs.url }}
           HEALTH_PATH: ${{ steps.kind.outputs.health }}
+          HEALTH_ACCESS_CLIENT_ID: ${{ secrets.HEALTH_ACCESS_CLIENT_ID }}         # only when production is behind Cloudflare Access
+          HEALTH_ACCESS_CLIENT_SECRET: ${{ secrets.HEALTH_ACCESS_CLIENT_SECRET }}
         run: |
           for i in 1 2 3 4 5 6; do
-            body=$(curl -s -L --max-time 10 "$URL$HEALTH_PATH" || true)
+            body=$(.github/deploy/health-curl.sh -s -L --max-time 10 "$URL$HEALTH_PATH" || true)
             grep -q -- "$VERSION" <<<"$body" && { echo "healthy: $body"; exit 0; }
             echo "attempt $i: ${body:-no answer}"; sleep 10
           done
@@ -274,8 +276,13 @@ jobs:
         env:
           URL: ${{ steps.url.outputs.url }}
           STRICT: ${{ vars.REQUIRE_SECURITY_HEADERS }}
+          HEALTH_PATH: ${{ steps.kind.outputs.health }}
+          HEALTH_ACCESS_CLIENT_ID: ${{ secrets.HEALTH_ACCESS_CLIENT_ID }}
+          HEALTH_ACCESS_CLIENT_SECRET: ${{ secrets.HEALTH_ACCESS_CLIENT_SECRET }}
         run: |
-          h=$(curl -sI --max-time 10 "$URL/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+          # behind Cloudflare Access the health token only reaches the health path, so check the headers there
+          path=/; [ -n "$HEALTH_ACCESS_CLIENT_ID" ] && path=$HEALTH_PATH
+          h=$(.github/deploy/health-curl.sh -sI --max-time 10 "$URL$path" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
           missing=""
           for want in strict-transport-security x-content-type-options; do grep -q "^$want:" <<<"$h" || missing="$missing $want"; done
           grep -qE '^(content-security-policy|x-frame-options):' <<<"$h" || missing="$missing content-security-policy/x-frame-options"

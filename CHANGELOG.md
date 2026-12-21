@@ -4,6 +4,13 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.17.1: health checks through Cloudflare Access
+- The checks GitHub runs against production (release: health and security headers; the monitor) send an Access
+  service token when the repository secrets `HEALTH_ACCESS_CLIENT_ID` and `HEALTH_ACCESS_CLIENT_SECRET` exist, via
+  `.github/deploy/health-curl.sh` (headers on stdin, never on the command line). An Access application on only the
+  health path lets that token in, so production no longer needs a public Bypass. Without the secrets nothing changes.
+- Behind Access the security-header check reads the headers of the health path, the only page the token reaches.
+
 ## v0.17.0: a server with no open ports (vm-docker-tunnel)
 - New target `vm-docker-tunnel`: one Linux VM that accepts no connection from the internet. People and deploys come
   in through a Cloudflare Tunnel behind Cloudflare Access; CI's SSH goes through `cloudflared access ssh` with an
