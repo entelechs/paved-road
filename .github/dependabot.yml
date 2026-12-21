@@ -10,7 +10,9 @@ updates:
     labels: [dependencies]
     cooldown: { default-days: 7 }
   - package-ecosystem: docker
-    directory: /
+    # every place the road knows a Dockerfile: the root, one app folder, several apps (apps.yml), and the templates.
+    # A folder that does not exist is skipped.
+    directories: ['/', '/app', '/apps/*', '/templates', '/examples/*', '/examples/*/apps/*']
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Amsterdam }
     labels: [dependencies]
     cooldown: { default-days: 7 }
