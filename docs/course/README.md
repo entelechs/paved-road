@@ -39,6 +39,8 @@ gitGraph
 | [11. Evidence for management](11-evidence.md) | v0.8.0 | the monthly report from release tags and checks |
 | [12. Websites and apps on a platform](12-websites.md) | v0.10.0, v0.11.0 | Vercel, Cloudflare Pages, Render, Fly.io: what the platform does, what the road still adds |
 | [13. AI that explains and fixes](13-ai-fix.md) | v0.11.0 | the change overview, automatic fixes for failing checks, and their guardrails |
+| [14. Several apps in one repository](14-several-apps.md) | v0.16.0 | `apps.yml`: checks, previews, releases and rollback per app in a monorepo |
+| [15. A server with no open ports](15-vm-docker-tunnel.md) | v0.17.0 | Cloudflare Tunnel and Access, blue/green with Caddy, a database per preview, a real restore drill |
 
 ## Working with the tags
 

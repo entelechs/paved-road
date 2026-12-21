@@ -1,6 +1,6 @@
 # 13. AI that explains and fixes
 
-**Tag:** v0.11.0 · **Files:** `.github/ai-review/review.mjs`, `.github/workflows/ai-fix.yml`
+**Tag:** v0.11.0 · **Files:** `tools/ai-review/review.mjs`, `.github/workflows/ai-fix.yml`
 
 Two questions come up on every pull request: *what does this change actually do?* and, when a check is red, *what went
 wrong and how do we fix it?* The road now answers both, without giving the AI any power it should not have.

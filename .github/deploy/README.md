@@ -8,8 +8,10 @@ variable `DEPLOY_TARGET`. Switching provider = another adapter + its set-up scri
 | `azure-container-apps` | Azure Container Apps | Entra ID (Easy Auth) | revisions + traffic weights | `infra/azure-container-apps/setup.sh` |
 | `google-cloud-run` | Google Cloud Run | IAP (Google/Workspace accounts) | `--no-traffic` revisions + tags | `infra/google-cloud-run/setup.sh` |
 | `vm-docker` | any Linux VM with Docker + Caddy, over SSH (Hetzner, DigitalOcean, Azure/AWS VM, on-premises) | Caddy `forward_auth` (e.g. oauth2-proxy) | one container per release, Caddy switch | `infra/vm-docker/bootstrap.sh` |
+| `vm-docker-tunnel` | a Linux VM with **no open ports**: Cloudflare Tunnel in, SSH through Cloudflare Access; optional shared Postgres with a database per preview, restic backups | Cloudflare Access (checked before a preview gets its address) | `<app>-blue`/`<app>-green`, Caddy reload | `infra/vm-docker-tunnel/` |
 | `vercel` | Vercel, static sites | Vercel Authentication | production deployment without the domain, then `vercel promote` | `infra/vercel/README.md` |
 | `cloudflare-pages` | Cloudflare Pages, static sites | Cloudflare Access | a `release-candidate` branch deployment, then the same files to `main` | `infra/cloudflare-pages/README.md` |
+| `cloudflare-workers` | Cloudflare Workers with static assets: a site plus a small server part | Cloudflare Access | a version with the alias `release-candidate`, then `versions deploy` at 100% | `infra/cloudflare-workers/README.md` |
 | `render` | Render, apps in a container (image-backed web service) | none (public; or `PREVIEWS=off`) | Render deploys the digest and switches after `/health` | `infra/render/README.md` |
 | `fly` | Fly.io, apps in a container | none (public; or `PREVIEWS=off`) | `fly deploy --strategy bluegreen` | `infra/fly/README.md` |
 
@@ -21,7 +23,7 @@ variable `DEPLOY_KIND` picks another one the adapter lists. `build.sh` builds it
 | Kind | What `build.sh` makes | Used by |
 |---|---|---|
 | `container` | the image `app:local`, scanned and pushed by digest | Azure, Cloud Run, VM, Render, Fly.io |
-| `site` | static files in `build/site`, plus `version.json` with the commit | Vercel, Cloudflare Pages |
+| `site` | static files in `build/site`, plus `version.json` with the commit (Workers: also the bundled Worker in `build/worker`) | Vercel, Cloudflare Pages, Cloudflare Workers |
 | `source` | the committed files of `APP_DIR` in `build/source`; the platform builds them with its own settings | Vercel (`DEPLOY_KIND=source`) |
 
 Platforms that switch traffic during `stage` themselves (Render, Fly.io) record the live version first, do nothing in
@@ -32,7 +34,10 @@ folder and `IMAGE` is that folder in every later command.
 ## The contract
 
 Every adapter is one file, `<target>/adapter.sh`, that defines these bash functions. `lib.sh` gives it `var NAME`,
-`need NAME`, `out key value`, `log`, `die`, `wait_health URL`, and `$APP`, `$PORT`, `$PREVIEW_NAME`, `$HEALTH_PATH`.
+`need NAME`, `out key value`, `log`, `die`, `wait_health URL`, `app_field NAME`, and `$APP`, `$PORT`, `$PREVIEW_NAME`,
+`$HEALTH_PATH`. With several apps (`apps.yml`) the workflows run every command once per app and pass its entry as
+`APP_JSON`: `$APP` is then the app's name, `var NAME` reads `<APP>_NAME` first, and `app_field migrate` (or `seed`)
+gives that field. Use `$APP` in every resource name, so apps never touch each other.
 An adapter whose previews are protected sets `HEALTH_CURL_ARGS` (for example a bypass header) for the checks.
 
 | Command | Input (env) | Output (`out`) | Must |
@@ -48,6 +53,10 @@ An adapter whose previews are protected sets `HEALTH_CURL_ARGS` (for example a b
 | `cmd_rollback` | `TARGET` (empty = previous) | `from`, `to` | traffic back within seconds, no rebuild |
 | `cmd_cleanup` | `CANDIDATE`, `LIVE` | | keep these two, stop older ones |
 | `cmd_live_url` | | `url` | default: variable `PRODUCTION_URL` |
+| `cmd_migrate` | `IMAGE`, `MIGRATE_IMAGE` | | optional (`apps.yml` `migrate`): run the command once, before `stage`; default: fail with a clear message |
+
+`build.sh` builds `app-migrate:local` next to `app:local` when the app has `migrate.target`; `push` then also returns
+`migrate_image`.
 
 The app side of the contract is in `templates/health.md`: a container on `$PORT`, `GET /health` with the version.
 
@@ -56,7 +65,8 @@ The app side of the contract is in `templates/health.md`: a container on `$PORT`
 - Variables: `toJSON(vars)` reaches the adapter as `VARS_JSON`; read them with `var`/`need`. Put provider settings in
   the GitHub **environments** `preview` and `production` (environment values win over repository values), so the
   preview job never sees production settings.
-- Secrets are passed by name only. The workflows pass `SSH_PRIVATE_KEY`, `PREVIEW_AUTH_CLIENT_SECRET`,
+- Secrets are passed by name only. The workflows pass `SSH_PRIVATE_KEY`, `CF_ACCESS_CLIENT_ID` and
+  `CF_ACCESS_CLIENT_SECRET` (a Cloudflare Access service token, for SSH through a tunnel), `PREVIEW_AUTH_CLIENT_SECRET`,
   `DEPLOY_TOKEN` (a generic API token for providers that use one), `REGISTRY_PASSWORD` (push to an outside registry)
   and `PROTECTION_BYPASS_SECRET` (lets the checks past preview protection). A new secret = one line in the workflows' `env:`.
 - Cloud logins are OIDC (`.github/actions/provider-login`): no cloud passwords in GitHub.

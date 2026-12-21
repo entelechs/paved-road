@@ -34,3 +34,4 @@ project, never over production.
 | Azure | Azure SQL and PostgreSQL Flexible Server: automatic, point-in-time restore (set retention to 14–35 days) | Storage account: soft delete for blobs and containers, versioning |
 | Google Cloud | Cloud SQL: automated backups and point-in-time recovery | Cloud Storage: object versioning, soft delete |
 | VM with Docker | not automatic: schedule `pg_dump` or equivalent to off-site storage, and test it | copy the volume off the machine |
+| VM with a tunnel (`vm-docker-tunnel`) | nightly `pg_dump` of every database, 14 days on the server, encrypted off-site with restic (`paved-road-backup`); the quarterly drill restores the latest snapshot for real when `RESTORE_DRILL_DATABASES` is set | the same restic repository; restore by hand with `paved-road-restore-drill` as a model |

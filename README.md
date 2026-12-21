@@ -56,13 +56,14 @@ would build, as plain GitHub Actions in the team's own accounts:
 | **Any AI model for reviews** | Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, Mistral, Azure, OpenRouter or your own self-hosted model, several side by side. No lock-in to one AI vendor. |
 | **Official AI agents, under their own name** | Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor or Amazon Q can work on pull requests through their own GitHub App. The same checks, code owners and human approval apply to them; the monthly report shows what each did. |
 | **Previews** | Every pull request gets its own copy of the app, behind company sign-in, on test data. |
+| **Several apps in one repository** | An optional `apps.yml`: checks, previews, releases and rollback per app, only for the apps a change touches. |
 | **Approved releases** | Approvers only, four eyes, blue/green with a health check before traffic, automatic rollback. |
 | **Rollback in seconds** | The previous version keeps running, so one click puts it back. |
 | **Running it** | Health checks, cloud alerts, budgets, runbooks and a weekly infrastructure drift check. |
 | **Evidence** | A monthly report of releases, approvals, checks and incidents, from GitHub's own records. |
-| **Any provider** | Apps on Azure Container Apps, Google Cloud Run, Render, Fly.io, Vercel or a Linux VM with Docker; websites on Vercel or Cloudflare Pages. More via one adapter script. |
+| **Any provider** | Apps on Azure Container Apps, Google Cloud Run, Render, Fly.io, Vercel or a Linux VM with Docker (also with no open ports, behind Cloudflare Tunnel); websites on Vercel or Cloudflare Pages. More via one adapter script. |
 | **Updates as pull requests** | Each copy knows its template version. Newer versions arrive as a pull request, never by themselves. |
-| **A course** | Thirteen lessons with diagrams and exercises, one per version of the template. |
+| **A course** | Fifteen lessons with diagrams and exercises, one per version of the template. |
 
 ## Quick start
 
@@ -72,7 +73,7 @@ You need the [GitHub CLI](https://cli.github.com), [Copier](https://copier.readt
 # 1. The client's own repository, from the latest template version, with the pull request rules applied
 NEW_REPO=acme/shop CLIENT_OWNER=@acme/dev REVIEWER=@alice RELEASE_APPROVERS=alice,bob ./infra/new-repo.sh
 
-# 2. The hosting, in the client's account (or google-cloud-run/, vm-docker/; websites: infra/vercel/, infra/cloudflare-pages/)
+# 2. The hosting, in the client's account (or google-cloud-run/, vm-docker/, vm-docker-tunnel/; websites: infra/vercel/, infra/cloudflare-pages/)
 GH_REPO=acme/shop APP_NAME=shop ALERT_EMAIL=it@acme.example SET_GH_VARS=1 ./infra/azure-container-apps/setup.sh
 
 # 3. In the new repository: a Dockerfile and GET /health (see templates/), then the app's facts in AGENTS.md.
@@ -94,7 +95,9 @@ flowchart TD
   D -->|yes| C{Which cloud?}
   C -->|Microsoft 365| AZ[azure-container-apps]
   C -->|Google Workspace| GC[google-cloud-run]
-  C -->|own servers| VM[vm-docker]
+  C -->|own servers| O{Open ports<br/>allowed?}
+  O -->|yes| VM[vm-docker]
+  O -->|no: Cloudflare in front| VT[vm-docker-tunnel]
   D -->|no: a managed platform| P{What kind of app?}
   P -->|Next.js| VA[vercel, DEPLOY_KIND=source]
   P -->|any container| RF[render or fly]
@@ -106,6 +109,7 @@ flowchart TD
 | An app whose data must stay in the client's cloud | `azure-container-apps` or `google-cloud-run` | their own tenant and contracts, blue/green by the road. The right choice for companies like Leolux |
 | An app on a managed platform | `vercel` (Next.js, `DEPLOY_KIND=source`), `render` or `fly` (any container) | no cloud account to run; the platform gives scaling, previews and rollback |
 | An app on the client's own servers | `vm-docker` | when they want their own machines or a fixed price, and someone patches them |
+| Several apps on one server that must not be reachable from the internet | `vm-docker-tunnel` | no open ports: Cloudflare Tunnel and Access for people and deploys; blue/green with Caddy, one shared Postgres with a database per preview, restic backups and a real restore drill |
 
 On a platform the road does less of the hosting and all of the protecting: what may go live, who approved it, proof
 afterwards. The platforms do not do that on their own: connect a repository and every merge is live a minute later.
@@ -124,7 +128,7 @@ flowchart TB
   end
   R --> A1[azure-container-apps]
   R --> A2[google-cloud-run]
-  R --> A3[vm-docker]
+  R --> A3[vm-docker · vm-docker-tunnel]
   R --> A5[vercel · cloudflare-pages]
   R -.-> A4[your adapter]
   A1 & A2 & A3 -->|OIDC, no stored passwords| CLOUD[(The client's cloud)]
@@ -191,7 +195,7 @@ version matters, `./infra/update-from-template.sh` opens a pull request with onl
 
 ## Learn it
 
-The [course](docs/course/README.md) explains every part with diagrams and exercises in thirteen lessons. Each lesson is a version tag, so
+The [course](docs/course/README.md) explains every part with diagrams and exercises in fifteen lessons. Each lesson is a version tag, so
 you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson added (`git diff v0.4.0 v0.5.0`).
 
 | Basics | Guardrails | Running it |
@@ -202,6 +206,8 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 | [4. Releases and rollback](docs/course/04-releases-and-rollback.md) | | [11. Evidence](docs/course/11-evidence.md) |
 | [5. Security](docs/course/05-security.md) | | [12. Websites and apps on a platform](docs/course/12-websites.md) |
 | | | [13. AI that explains and fixes](docs/course/13-ai-fix.md) |
+| | | [14. Several apps in one repository](docs/course/14-several-apps.md) |
+| | | [15. A server with no open ports](docs/course/15-vm-docker-tunnel.md) |
 
 ## Documentation
 
@@ -213,10 +219,10 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
 | When something is wrong | [`docs/runbooks/`](docs/runbooks/README.md): incidents, alerts, restores, database changes |
 | Hosting on a platform | [`infra/vercel/`](infra/vercel/README.md), [`infra/cloudflare-pages/`](infra/cloudflare-pages/README.md), [`infra/render/`](infra/render/README.md), [`infra/fly/`](infra/fly/README.md): checklists, 10 to 15 minutes |
 | Adding a cloud provider | [`.github/deploy/README.md`](.github/deploy/README.md): the eleven-command adapter contract |
-| AI review with other models | [`.github/ai-review/README.md`](.github/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, self-hosted |
+| AI review with other models | [`tools/ai-review/README.md`](tools/ai-review/README.md): Anthropic, OpenAI, Google, Mistral, Azure, Kimi, DeepSeek, GLM, Qwen, MiniMax, Grok, Groq, OpenRouter, self-hosted |
 | AI agents (Claude, Codex, Copilot, Gemini, ...) | [`docs/ai-agents.md`](docs/ai-agents.md): which official apps, and how the road keeps them in line |
 | Laptop policy for Claude Code | [`templates/claude/README.md`](templates/claude/README.md) |
-| The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node), [`examples/hello-site`](examples/hello-site) |
+| The app's side of the contract | [`templates/health.md`](templates/health.md), [`examples/hello-node`](examples/hello-node), [`examples/hello-site`](examples/hello-site), [`examples/two-apps`](examples/two-apps) |
 
 <details>
 <summary><b>Repository map</b></summary>
@@ -227,15 +233,15 @@ you can see the road as it was (`git switch --detach v0.5.0`) or what one lesson
   deploy/             run.sh, build.sh, and one adapter per provider (containers and sites)
   guardrails/         new-package and database checks, with tests
   report/             the monthly evidence report, with tests
-  ai-review/          multi-model review
   rulesets/           pull request and release-tag rules, applied by infra/github-settings.sh
 infra/                set-up scripts; Azure as Bicep with apply.sh
+tools/ai-review/      multi-model review (outside .github/, so Dependabot can update its packages)
 templates/            Dockerfiles, the /health contract, Claude Code laptop policy
 docs/
   pipeline.md         the guide for teams working in a copy
   runbooks/           incident, alerts, backup and restore, database changes
-  course/             thirteen lessons (template repository only)
-examples/             hello-node (the smallest app) and hello-site (the smallest website); tested by the template
+  course/             fifteen lessons (template repository only)
+examples/             hello-node (the smallest app), hello-site (the smallest website) and two-apps (a monorepo); tested by the template
                       itself (template repository only)
 AGENTS.md             rules for people and AI agents; CLAUDE.md imports it
 copier.yml            how copies are made and updated (template repository only)

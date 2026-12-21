@@ -91,7 +91,7 @@ but never push code. See [`docs/ai-agents.md`](../../docs/ai-agents.md).
 ## Run it locally
 
 ```sh
-cd .github/ai-review && npm ci
+cd tools/ai-review && npm ci
 git diff origin/main...HEAD > /tmp/pr.diff
 ANTHROPIC_API_KEY=… node review.mjs review --model anthropic:claude-opus-5-5 --diff /tmp/pr.diff --standards ../../AGENTS.md --out /tmp/r/a.json
 MOONSHOT_API_KEY=… node review.mjs review --model kimi:<model id> --diff /tmp/pr.diff --standards ../../AGENTS.md --out /tmp/r/b.json

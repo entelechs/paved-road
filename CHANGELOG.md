@@ -10,6 +10,72 @@ has a lesson per version.
   or Team (3,000) include for private repositories; hourly costs about 720. The cloud's own availability test
   (Azure Monitor, Cloud Monitoring, the platform's alerts) stays the real alarm.
 
+## v0.17.2: the AI review moves to `tools/ai-review`
+- The reviewer's code moved from `.github/ai-review` to `tools/ai-review`. GitHub refuses a Dependabot pull request
+  that changes files under `.github/` unless it comes from the GitHub Actions updater, so the reviewer's packages
+  never got their updates: the monthly check failed with "The request contains invalid or unauthorized changes".
+- `ai-review.yml` still reads the old place from a base branch that has not moved yet, so the pull request that
+  brings this change in is reviewed by the base branch's reviewer as before.
+- `tools/ai-review/` is protected like `.github/`: the reviewer owns it in `CODEOWNERS`, and the AI fix refuses
+  changes to it.
+
+## v0.17.1: health checks through Cloudflare Access
+- The checks GitHub runs against production (release: health and security headers; the monitor) send an Access
+  service token when the repository secrets `HEALTH_ACCESS_CLIENT_ID` and `HEALTH_ACCESS_CLIENT_SECRET` exist, via
+  `.github/deploy/health-curl.sh` (headers on stdin, never on the command line). An Access application on only the
+  health path lets that token in, so production no longer needs a public Bypass. Without the secrets nothing changes.
+- Behind Access the security-header check reads the headers of the health path, the only page the token reaches.
+
+## v0.17.0: a server with no open ports (vm-docker-tunnel)
+- New target `vm-docker-tunnel`: one Linux VM that accepts no connection from the internet. People and deploys come
+  in through a Cloudflare Tunnel behind Cloudflare Access; CI's SSH goes through `cloudflared access ssh` with an
+  Access service token (new secrets `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, passed by name) and a pinned
+  host key. Set-up: `infra/vm-docker-tunnel/` (checklist, `bootstrap.sh`, compose file, root-owned helpers).
+- Blue/green per app: `<app>-blue` and `<app>-green` on a private Docker network behind Caddy; the candidate is
+  checked from inside the network, promote rewrites the app's Caddy site and reloads it, rollback flips back in
+  seconds. Images are streamed over SSH, or pulled by digest from `REGISTRY_IMAGE`.
+- `apps.yml` `migrate` runs once with the new image before stage. Both colours share the database, so the adapter
+  refuses to migrate when `db-guard.yml` is missing (`DB_GUARD=off` to override).
+- Previews on `pr-<n>-<app>.<PREVIEW_DOMAIN>` (one level: the free certificate covers it). The adapter adds the
+  DNS record to the tunnel only after it has found an Access application that covers the name (fail closed, unless
+  `PREVIEW_PUBLIC=true`); the tunnel's catch-all goes to Caddy, so CI never edits the tunnel. With a database, each
+  preview gets `<app>_pr_<n>` in the shared Postgres, migrated and seeded, dropped when the pull request closes,
+  through a root-owned script: GitHub never holds the Postgres superuser password.
+- Nightly `pg_dump` and restic off-site backup on the VM. The quarterly restore drill can restore for real: with
+  `RESTORE_DRILL_DATABASES`, the VM restores the latest snapshot into a scratch database and the row counts go on
+  the drill issue. The restic password stays on the VM.
+- The SSH code of `vm-docker` moved to `.github/deploy/ssh.sh`, shared by both VM adapters (no change in
+  behaviour). The stubbed adapter test covers a full vm-docker-tunnel cycle. Course lesson 15.
+
+## v0.16.0: several apps in one repository
+- Optional `apps.yml` in the repository root lists the apps of a monorepo: folder, Dockerfile, build context and
+  stage, port, health path, kind, CI command, and an optional `migrate` command (with its own Dockerfile stage) and
+  `seed`. Without the file nothing changes: one app in `APP_DIR`.
+- CI, Preview, Release and Rollback run once per app (a job matrix). A pull request checks and previews only the apps
+  it changes; `shared` paths (a UI package, the lock file) rebuild all of them. `CI · all apps` is the one check to
+  require: `infra/github-settings.sh` switches to it when `apps.yml` exists.
+- Release takes the apps changed since their own last release, or the ones named in the new **apps** input. Each app
+  is released in its own job and tagged `release-<app>-<n>`; one failing app does not stop or touch the others.
+  Rollback has an **app** input. Four eyes compares against each app's own last tag. The monthly report counts
+  releases per app.
+- Variables per app: `<APP>_<NAME>` (e.g. `SHOP_PRODUCTION_HOST`) wins over `<NAME>`. Adapters get `APP_JSON`,
+  `app_field`, and an optional `migrate` command; `build.sh` reads `DOCKERFILE`, `BUILD_CONTEXT`, `BUILD_TARGET`
+  and `MIGRATE_TARGET`.
+- With one app, each workflow has one extra short job ("Which apps", a few seconds); the checks keep their names.
+- New Copier question `apps` (names, comma-separated) writes a starting `apps.yml`. New example `examples/two-apps`,
+  tested by the template's self-test. Course lesson 14.
+
+## v0.15.0: websites on Cloudflare Workers
+- New target `cloudflare-workers`, for a website with a small server part in the same Worker (a contact form,
+  redirects, security headers, KV or email bindings). Previews and the release candidate are Worker versions with an
+  alias, behind Cloudflare Access; a release gives the checked version 100% of traffic, and rollback goes back to a
+  version Cloudflare keeps. Set-up checklist `infra/cloudflare-workers/`.
+- The Worker is bundled in the build job without credentials (`build/worker`), and the deploy job uploads that bundle
+  with `--no-bundle`: no build step of a pull request runs next to the token. The secret scan now covers all of
+  `build/`, so the bundle too. New optional variable `WRANGLER_CONFIG`; `kind.sh target` prints `DEPLOY_TARGET`.
+- `github-settings.sh` with `REVIEWERS=0` (a one-person team) also turns off code-owner review, which otherwise
+  still blocked the only maintainer's own pipeline changes.
+
 ## v0.14.0: official AI agents only
 - Only official AI agent apps change code (Claude, Codex, Copilot, Gemini and Jules, Devin, Cursor, Amazon Q), each
   under its own name. The `@kimi`, `@deepseek`, ... mentions and the AI fix with other models (v0.12.0/v0.13.0) are

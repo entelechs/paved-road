@@ -67,7 +67,7 @@ platform's own history. Static sites are checked on `/version.json` instead of `
 | You want to | Do | What happens |
 |---|---|---|
 | put `main` live | Actions → **Release** → Run, with a reason | checks run again; the new version starts next to the live one without traffic, is checked, then gets all traffic; it rolls back by itself if production then fails; a `release-<n>` tag records who, why and what |
-| undo a release | Actions → **Rollback** → Run (empty = previous) | traffic goes back to the previous version, which never stopped; seconds, no rebuild |
+| undo a release | Actions → **Rollback** → Run (empty = previous; with `apps.yml` name the app) | traffic goes back to the previous version, which never stopped; seconds, no rebuild |
 | undo a change for good | `git revert <commit>` in a pull request, then Release | the normal route, with checks and review |
 
 Only the people in `RELEASE_APPROVERS` can release or roll back, and nobody can release changes they wrote
@@ -91,6 +91,49 @@ themselves (four eyes).
 | monthly | evidence report as an issue: releases, approvals, checks, incidents |
 | quarterly | restore drill issue: prove the backups work |
 
+## Several apps in one repository
+
+One repository can hold several apps, for example two dashboards that share a UI package. A file `apps.yml` in the
+root lists them; without it there is one app, in `APP_DIR`, as before.
+
+```yaml
+shared:                  # a change here rebuilds every app (patterns: ** any folders, * any name)
+  - packages/**
+  - package-lock.json
+apps:
+  - name: shop           # lowercase letters, digits, dashes: names its checks, previews, releases and variables
+    dir: apps/shop       # its folder: a change below it rebuilds this app
+    context: .           # docker build context (default: dir); . when the Dockerfile copies shared packages
+    dockerfile: apps/shop/Dockerfile   # default: <dir>/Dockerfile
+    target: app          # the Dockerfile stage to run (default: the last one)
+    port: 3000           # default: the variable APP_PORT, or 8080
+    health: /api/health  # where it reports its version (default: /health, sites /version.json)
+    kind: container      # container, site or source (default: what DEPLOY_TARGET deploys first)
+    ci: npm ci && npm test -w apps/shop   # its own CI command (default: CI_COMMAND, or detected in dir)
+    migrate:             # optional: run once with the new image before it starts, on targets that support it
+      command: npm run db:migrate
+      target: tools      # optional: a Dockerfile stage with the migration tools (default: the app image)
+    seed: npm run db:seed  # optional: sample data for the preview's own database (targets with preview databases)
+    shared: [docs/shop/**] # optional: more paths that rebuild only this app
+  - name: fleet
+    dir: apps/fleet
+```
+
+What changes with `apps.yml`:
+
+| | One app | Several apps |
+|---|---|---|
+| Checks on a pull request | `Build · lint · tests`, `What goes live · build and scan` | the same per changed app (`… · shop`), and `CI · all apps` that is green when all of them are |
+| Preview | one link | one link per changed app |
+| Release | everything, tag `release-<n>` | the apps changed since their own last release, or those named in **apps** (`shop`, `shop,fleet`, `all`); each its own job and tag `release-shop-<n>`; one failing app does not stop or touch the others |
+| Rollback | the previous version | the app named in **app**; the others stay as they are |
+| Settings | variables | the same, and per app: the app's name in capitals first, e.g. `SHOP_PRODUCTION_HOST` wins over `PRODUCTION_HOST` |
+
+A change to `apps.yml` or to `.github/` checks every app. Secrets stay per GitHub environment, shared by the apps;
+`DEPLOY_TARGET` is one per repository. After adding `apps.yml`, run `infra/github-settings.sh` again: it requires
+`CI · all apps` instead of the two one-app checks. On a pull request the list comes from its own `apps.yml`, but the
+deploy jobs check every entry again with the scripts of the base branch.
+
 ## Settings
 
 Repository and environment variables (Settings → Secrets and variables → Actions) control the pipeline. The ones you
@@ -104,12 +147,13 @@ are most likely to change:
 | `MIN_AGE_DAYS` | `14` | minimum age of a new package |
 | `DEPS_ALLOW` | none | your own packages that skip the age check, e.g. `@acme/*` |
 | `PRODUCTION_URL` | none | set once live: starts monitoring and the weekly scan |
-| `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, one per line: Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, self-hosted (`.github/ai-review/README.md`) |
+| `AI_REVIEW_MODELS` | none | models for the AI review and the change overview, one per line: Claude, GPT, Gemini, Kimi, DeepSeek, GLM, Qwen, Grok, self-hosted (`tools/ai-review/README.md`) |
 | `AI_FIX` | off | `true`: Claude fixes failing checks on pull requests (needs `ANTHROPIC_API_KEY` and the Claude GitHub App) |
 | `AI_FIX_MAX` | `2` | automatic fix attempts per pull request before it asks a person |
 | `AI_AGENT_LOGINS` | none | extra AI agent app logins for the monthly report, e.g. `acme-ai[bot]` |
 | `PREVIEWS` | pipeline | `platform`: the platform's own Git integration makes previews; `off`: no previews |
 | `DEPLOY_KIND` | the adapter's default | e.g. `source` on Vercel for a full Next.js app that Vercel builds |
+| `<APP>_<NAME>` | none | several apps (`apps.yml`): a variable for one app only, e.g. `SHOP_PRODUCTION_HOST` |
 
 ## Updates to the road itself
 

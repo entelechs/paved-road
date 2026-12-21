@@ -29,11 +29,13 @@ jobs:
           URL: ${{ vars.PRODUCTION_URL }}
           DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
           HEALTH_PATH: ${{ vars.HEALTH_PATH }}
+          HEALTH_ACCESS_CLIENT_ID: ${{ secrets.HEALTH_ACCESS_CLIENT_ID }}         # only when production is behind Cloudflare Access
+          HEALTH_ACCESS_CLIENT_SECRET: ${{ secrets.HEALTH_ACCESS_CLIENT_SECRET }}
         run: |
           path=$(.github/deploy/kind.sh health-path)   # /health for containers, /version.json for sites
           echo "checking $URL$path"
           for _ in 1 2 3; do
-            code=$(curl -s -L -o /tmp/body --max-time 10 -w '%{http_code}' "$URL$path" || true)
+            code=$(.github/deploy/health-curl.sh -s -L -o /tmp/body --max-time 10 -w '%{http_code}' "$URL$path" || true)
             [ "$code" = 200 ] && { echo "ok: $(cat /tmp/body)"; exit 0; }
             sleep 20
           done

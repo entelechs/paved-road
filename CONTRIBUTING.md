@@ -15,8 +15,8 @@ brief for AI agents working on the template itself; `AGENTS.md` is written for t
 ## Check your change locally
 
 ```bash
-node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs examples/hello-node/*.test.js
-(cd .github/ai-review && npm ci && node --test)
+node --test .github/guardrails/*.test.mjs .github/report/*.test.mjs .github/deploy/*.test.mjs examples/hello-node/*.test.js examples/two-apps/apps/*/*.test.js
+(cd tools/ai-review && npm ci && node --test)
 git ls-files '*.sh' | xargs -n1 bash -n
 az bicep build --file infra/azure-container-apps/prod.bicep --stdout > /dev/null
 uvx copier copy --defaults --vcs-ref HEAD --data app_name=try . /tmp/try   # what a client copy gets

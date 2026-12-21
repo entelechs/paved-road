@@ -5,6 +5,8 @@
 # FOUR_EYES=false) → all CI and security checks again → build, scan, SBOM → deploy by digest beside the live version
 # without traffic → check it on its own → switch → check production (+ security headers) → automatic rollback on
 # failure. Every successful release gets a protected git tag release-<n>: the audit trail of what went live when.
+# Several apps (apps.yml): each app is released on its own (tag release-<app>-<n>), by default the apps that changed
+# since their last release; a failing app does not stop or touch the others.
 name: Release
 
 on:
@@ -13,6 +15,9 @@ on:
       reason:
         description: What goes live, in a few words (shown in the run summary and the release tag)
         required: true
+      apps:
+        description: 'Only with apps.yml: which apps, separated by commas, or all (empty = changed since their last release)'
+        required: false
 
 permissions:
   contents: read
@@ -22,12 +27,39 @@ concurrency:
   cancel-in-progress: false # never stop a release halfway
 
 jobs:
+  apps:
+    name: Which apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.m.outputs.list }}
+      names: ${{ steps.m.outputs.names }}
+      multi: ${{ steps.m.outputs.multi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0     # the release tags, to see what changed since each app's last release
+          filter: blob:none  # history without file contents: fast also in a big repository
+          persist-credentials: false
+      - id: m
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+          ONLY: ${{ inputs.apps }}
+        run: |
+          [ ! -f apps.yml ] || [ -n "$ONLY" ] || export SINCE_TAGS=1
+          node .github/deploy/apps.mjs matrix
+          if grep -q '^any=false' "$GITHUB_OUTPUT"; then
+            echo "::error::No app changed since its last release. To release anyway, name the app(s) in 'apps', or all."; exit 1
+          fi
+
   gate:
     name: Approver and four eyes
+    needs: apps
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
       since: ${{ steps.eyes.outputs.since }}
+      since_apps: ${{ steps.eyes.outputs.since_apps }}
     steps:
       - name: ${{ github.triggering_actor }} may release main
         env:
@@ -50,30 +82,59 @@ jobs:
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.triggering_actor }}
           FOUR_EYES: ${{ vars.FOUR_EYES }}
+          NAMES: ${{ needs.apps.outputs.names }} # apps.yml: the apps in this release; empty = the one app
         run: |
-          last=$(gh api "repos/$REPO/git/matching-refs/tags/release-" --jq 'sort_by(.ref | ltrimstr("refs/tags/release-") | tonumber) | last | .ref // empty' | sed 's#refs/tags/##')
+          tags=$(gh api "repos/$REPO/git/matching-refs/tags/release-" --jq '.[].ref' | sed 's#refs/tags/##')
+          # last_of PREFIX: the tag PREFIX<n> with the highest n (release-<n>, or release-<app>-<n> with apps.yml)
+          last_of() { grep -E "^$1[0-9]+\$" <<<"$tags" | sed "s/^$1//" | sort -n | tail -1 | sed "s/^./$1&/" || true; }
+          last=$(last_of release-)
           echo "since=${last:-the beginning}" >> "$GITHUB_OUTPUT"
+          since_apps='{}'; compare=("$last")
+          if [ -n "$NAMES" ]; then
+            compare=()
+            for a in ${NAMES//,/ }; do
+              t=$(last_of "release-$a-")
+              since_apps=$(jq -c --arg a "$a" --arg t "${t:-the beginning}" '. + {($a): $t}' <<<"$since_apps")
+              compare+=("$t")
+            done
+          fi
+          echo "since_apps=$since_apps" >> "$GITHUB_OUTPUT"
           if [ "$FOUR_EYES" = false ]; then echo "::warning::Four-eyes check is off (FOUR_EYES=false)."; exit 0; fi
-          if [ -z "$last" ]; then echo "First release: no previous release tag to compare with."; exit 0; fi
-          authors=$(gh api "repos/$REPO/compare/$last...$GITHUB_SHA" --paginate \
-            --jq '.commits[] | (.author.login // .commit.author.email), (.committer.login // empty)' | sort -u | grep -v '^web-flow$' || true)
-          echo "Changes since $last by: $(echo "$authors" | tr '\n' ' ')"
+          authors=""
+          for last in "${compare[@]}"; do
+            if [ -z "$last" ]; then echo "First release${NAMES:+ of an app}: no previous release tag to compare with."; continue; fi
+            authors+=$(gh api "repos/$REPO/compare/$last...$GITHUB_SHA" --paginate \
+              --jq '.commits[] | (.author.login // .commit.author.email), (.committer.login // empty)' | sort -u | grep -v '^web-flow$' || true)
+            authors+=$'\n'
+            echo "Changes since $last by: $(echo "$authors" | sort -u | tr '\n' ' ')"
+          done
           if printf '%s\n' "$authors" | grep -qixF "$ACTOR"; then
             echo "::error::$ACTOR wrote changes in this release; another approver must release it (or set FOUR_EYES=false for a one-person team)."
             exit 1
           fi
 
   ci:
-    needs: gate
+    needs: [apps, gate]
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read # ci.yml lists a pull request's changed files; on a release it checks the named apps
+    with:
+      apps: ${{ needs.apps.outputs.names }}
   security:
     needs: gate
     uses: ./.github/workflows/security.yml
 
   production:
-    needs: [ci, security]
+    needs: [apps, ci, security]
+    name: ${{ matrix.app.name && format('production · {0}', matrix.app.name) || 'production' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false # one app failing never stops or touches another
+      max-parallel: 1  # one release at a time on the hosting
+      matrix:
+        app: ${{ fromJSON(needs.apps.outputs.list) }}
     permissions:
       contents: read
       id-token: write       # OIDC to the cloud, and signing the provenance attestation
@@ -85,9 +146,18 @@ jobs:
       candidate: ${{ steps.stage.outputs.candidate }}
       image: ${{ steps.push.outputs.image }}
     env:
-      APP_DIR: ${{ vars.APP_DIR || '.' }}
+      APP_DIR: ${{ matrix.app.dir }}
+      APP_JSON: ${{ matrix.app.name && toJSON(matrix.app) || '' }}
+      DEPLOY_KIND: ${{ matrix.app.kind || vars.DEPLOY_KIND }}
+      DOCKERFILE: ${{ matrix.app.dockerfile }}
+      BUILD_CONTEXT: ${{ matrix.app.context }}
+      BUILD_TARGET: ${{ matrix.app.target }}
+      MIGRATE_TARGET: ${{ matrix.app.migrate_target }}
+      HEALTH_PATH: ${{ matrix.app.health }}
       VARS_JSON: ${{ toJSON(vars) }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}         # Cloudflare Access service token (vm-docker-tunnel SSH)
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
       REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
       PROTECTION_BYPASS_SECRET: ${{ secrets.PROTECTION_BYPASS_SECRET }}
@@ -120,6 +190,7 @@ jobs:
         env:
           SITE_DIR: ${{ vars.SITE_DIR }}
           SITE_BUILD_COMMAND: ${{ vars.SITE_BUILD_COMMAND }}
+          WRANGLER_CONFIG: ${{ vars.WRANGLER_CONFIG }}
         run: OUT=build .github/deploy/build.sh
       - name: Scan the files for secrets, and record the bill of materials
         if: steps.kind.outputs.kind != 'container'
@@ -137,7 +208,7 @@ jobs:
           trivy image --format cyclonedx --output "/out/sbom-$VERSION.cdx.json" --no-progress app:local
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sbom-production
+          name: ${{ matrix.app.name && format('sbom-production-{0}', matrix.app.name) || 'sbom-production' }}
           path: sbom-*.cdx.json
           retention-days: 400 # keep a year+ of what went live
       - name: Push the image
@@ -153,6 +224,13 @@ jobs:
           subject-name: ${{ steps.push.outputs.name }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+
+      - name: Run the database migrations (apps.yml migrate), once, before the new version starts
+        if: matrix.app.migrate != ''
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+          MIGRATE_IMAGE: ${{ steps.push.outputs.migrate_image }}
+        run: .github/deploy/run.sh migrate
 
       - name: Start the new version next to the live one (no traffic)
         id: stage
@@ -183,9 +261,11 @@ jobs:
         env:
           URL: ${{ steps.url.outputs.url }}
           HEALTH_PATH: ${{ steps.kind.outputs.health }}
+          HEALTH_ACCESS_CLIENT_ID: ${{ secrets.HEALTH_ACCESS_CLIENT_ID }}         # only when production is behind Cloudflare Access
+          HEALTH_ACCESS_CLIENT_SECRET: ${{ secrets.HEALTH_ACCESS_CLIENT_SECRET }}
         run: |
           for i in 1 2 3 4 5 6; do
-            body=$(curl -s -L --max-time 10 "$URL$HEALTH_PATH" || true)
+            body=$(.github/deploy/health-curl.sh -s -L --max-time 10 "$URL$HEALTH_PATH" || true)
             grep -q -- "$VERSION" <<<"$body" && { echo "healthy: $body"; exit 0; }
             echo "attempt $i: ${body:-no answer}"; sleep 10
           done
@@ -196,8 +276,13 @@ jobs:
         env:
           URL: ${{ steps.url.outputs.url }}
           STRICT: ${{ vars.REQUIRE_SECURITY_HEADERS }}
+          HEALTH_PATH: ${{ steps.kind.outputs.health }}
+          HEALTH_ACCESS_CLIENT_ID: ${{ secrets.HEALTH_ACCESS_CLIENT_ID }}
+          HEALTH_ACCESS_CLIENT_SECRET: ${{ secrets.HEALTH_ACCESS_CLIENT_SECRET }}
         run: |
-          h=$(curl -sI --max-time 10 "$URL/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+          # behind Cloudflare Access the health token only reaches the health path, so check the headers there
+          path=/; [ -n "$HEALTH_ACCESS_CLIENT_ID" ] && path=$HEALTH_PATH
+          h=$(.github/deploy/health-curl.sh -sI --max-time 10 "$URL$path" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
           missing=""
           for want in strict-transport-security x-content-type-options; do grep -q "^$want:" <<<"$h" || missing="$missing $want"; done
           grep -qE '^(content-security-policy|x-frame-options):' <<<"$h" || missing="$missing content-security-policy/x-frame-options"
@@ -228,9 +313,22 @@ jobs:
           LIVE: ${{ steps.stage.outputs.live }}
         run: .github/deploy/run.sh cleanup
 
+      - name: Hand the image to the release tag (apps.yml)
+        if: success() && matrix.app.name != ''
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: mkdir -p released && printf '%s' "$IMAGE" > released/image
+      - if: success() && matrix.app.name != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: released-${{ matrix.app.name }}
+          path: released/image
+          retention-days: 1
+
       - name: Summary
         if: always()
         env:
+          NAME: ${{ matrix.app.name }}
           REASON: ${{ inputs.reason }}
           TARGET: ${{ vars.DEPLOY_TARGET }}
           IMAGE: ${{ steps.push.outputs.image }}
@@ -241,7 +339,7 @@ jobs:
           HEADERS: ${{ steps.headers.outcome }}
         run: |
           {
-            echo "### Release $VERSION to $TARGET by ${GITHUB_TRIGGERING_ACTOR:-$GITHUB_ACTOR}: ${REASON}"
+            echo "### Release ${NAME:+of $NAME }$VERSION to $TARGET by ${GITHUB_TRIGGERING_ACTOR:-$GITHUB_ACTOR}: ${REASON}"
             echo "- Image: \`$IMAGE\`"
             echo "- New: \`$NEW\` · previous: \`$OLD\`"
             echo "- Own check: $PRECHECK · production: $SMOKE · headers: $HEADERS"
@@ -249,21 +347,41 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   record:
-    name: Record the release (protected tag)
-    needs: [gate, production]
+    name: ${{ matrix.app.name && format('Record the release of {0} (protected tag)', matrix.app.name) || 'Record the release (protected tag)' }}
+    needs: [apps, gate, production]
+    # with apps.yml: a tag for every app that went live, also when another app failed
+    if: >-
+      always() && needs.gate.result == 'success' &&
+      (needs.production.result == 'success' || (needs.apps.outputs.multi == 'true' && needs.production.result == 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    strategy:
+      matrix:
+        app: ${{ fromJSON(needs.apps.outputs.list) }}
     permissions:
       contents: write # only to create the tag; this job runs no repository code
     steps:
+      - if: matrix.app.name != ''
+        continue-on-error: true # no file = this app did not go live
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: released-${{ matrix.app.name }}
+          path: released
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           REASON: ${{ inputs.reason }}
           IMAGE: ${{ needs.production.outputs.image }}
           SINCE: ${{ needs.gate.outputs.since }}
+          NAME: ${{ matrix.app.name }}
+          SINCE_APPS: ${{ needs.gate.outputs.since_apps }}
         run: |
           tag="release-$GITHUB_RUN_NUMBER"
+          if [ -n "$NAME" ]; then
+            [ -f released/image ] || { echo "::warning::$NAME did not go live in this run: no tag."; exit 0; }
+            IMAGE=$(cat released/image); tag="release-$NAME-$GITHUB_RUN_NUMBER"
+            SINCE=$(jq -r --arg a "$NAME" '.[$a] // "the beginning"' <<<"$SINCE_APPS")
+          fi
           msg=$(printf 'Released by %s: %s\nImage: %s\nChanges since: %s\nRun: %s/%s/actions/runs/%s' \
             "${GITHUB_TRIGGERING_ACTOR:-$GITHUB_ACTOR}" "$REASON" "$IMAGE" "$SINCE" "$GITHUB_SERVER_URL" "$REPO" "$GITHUB_RUN_ID")
           obj=$(gh api "repos/$REPO/git/tags" -f tag="$tag" -f message="$msg" -f object="$GITHUB_SHA" -f type=commit --jq .sha)

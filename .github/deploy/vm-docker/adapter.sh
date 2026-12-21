@@ -9,23 +9,8 @@
 # Blue/green: every release is its own container on a free localhost port; Caddy points the host name at the live
 # one. The previous container keeps running, so rollback is a Caddy reload.
 
-_ssh_setup() {
-  [ -n "${_SSH_READY:-}" ] && return
-  [ -n "${SSH_PRIVATE_KEY:-}" ] || die "Set the secret SSH_PRIVATE_KEY."
-  local kh; kh=$(need SSH_KNOWN_HOSTS)
-  mkdir -p ~/.ssh && chmod 700 ~/.ssh
-  printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-  printf '%s\n' "$kh" > ~/.ssh/known_hosts_deploy
-  SSH_TARGET="$(var SSH_USER deploy)@$(need SSH_HOST)"
-  SSH_OPTS=(-i ~/.ssh/deploy_key -o UserKnownHostsFile=~/.ssh/known_hosts_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes)
-  _SSH_READY=1
-}
-# remote 'script' args...: run a bash script on the VM with positional arguments (no string gluing)
-# (ssh joins its arguments into one remote command line, so each argument is quoted with %q first)
-remote() {
-  _ssh_setup; local script=$1; shift
-  ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "bash -s -- $(printf '%q ' "$@")" <<<"set -euo pipefail; $script"
-}
+# shellcheck source=../ssh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../ssh.sh"   # _ssh_setup, remote, remote_in
 
 # Shared remote functions: run a container on a free localhost port, print the port.
 read -r -d '' REMOTE_LIB <<'SH' || true
@@ -52,7 +37,7 @@ cmd_push() {
   _ssh_setup
   local img="$APP:${PR:+pr-$PR-}$VERSION"
   docker tag app:local "$img"
-  docker save "$img" | gzip | ssh "${SSH_OPTS[@]}" "$SSH_TARGET" 'gunzip | docker load' >/dev/null
+  docker save "$img" | gzip | remote_in 'gunzip | docker load' >/dev/null
   # no registry digest here: check that the VM has exactly the image that was built and scanned
   local here there
   here=$(docker image inspect "$img" --format '{{.Id}}')
