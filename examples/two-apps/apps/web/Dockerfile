@@ -1,6 +1,6 @@
 # Two stages from one Dockerfile: `app` runs the site, `tools` runs the migrate command (apps.yml migrate.target).
 # Built from the repository root (apps.yml: context .), so the shared package is in both.
-FROM node:22-alpine AS base
+FROM node:25-alpine AS base
 # Alpine fixes reach its package mirror days before a new base image: take them at build time
 RUN apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
