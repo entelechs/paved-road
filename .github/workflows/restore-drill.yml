@@ -1,4 +1,7 @@
 # Opens a restore-drill issue every quarter, so backups are proven and not assumed (docs/runbooks/backup-restore.md).
+# On vm-docker-tunnel it also does the restore: set the repository variable RESTORE_DRILL_DATABASES (e.g.
+# shop,fleet) and the server restores the latest off-site snapshot of each into a scratch database and reports row
+# counts on the issue. The restic password stays on the server; GitHub only starts its root-owned script.
 name: Restore drill
 
 on:
@@ -35,3 +38,41 @@ jobs:
           - [ ] Restored copy deleted
           BODY
           )"
+
+  restore:
+    name: Restore the latest off-site backup (vm-docker-tunnel)
+    needs: remind
+    if: vars.RESTORE_DRILL_DATABASES != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      issues: write
+    env:
+      VARS_JSON: ${{ toJSON(vars) }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+    steps:
+      - name: Watch outbound network traffic (this job holds credentials)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: ${{ vars.EGRESS_POLICY || 'audit' }}
+          allowed-endpoints: ${{ vars.EGRESS_ALLOWED }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: .github/deploy
+          persist-credentials: false
+      - name: Restore into a scratch database on the server, count rows, drop it
+        run: |
+          .github/deploy/run.sh restore_drill | tee drill.md
+          cat drill.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Put the result on the drill issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          n=$(gh issue list -R "$REPO" --label restore-drill --state open --json number --jq '.[0].number // empty')
+          [ -n "$n" ] && gh issue comment "$n" -R "$REPO" --body-file drill.md || echo "No open drill issue; the result is in the run summary."

@@ -142,6 +142,8 @@ jobs:
       PREVIEW_AUTH_CLIENT_SECRET: ${{ secrets.PREVIEW_AUTH_CLIENT_SECRET }}
       PROTECTION_BYPASS_SECRET: ${{ secrets.PROTECTION_BYPASS_SECRET }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}         # Cloudflare Access service token (vm-docker-tunnel SSH)
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
       REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
     steps:
@@ -233,6 +235,8 @@ jobs:
       VARS_JSON: ${{ toJSON(vars) }}
       APP_JSON: ${{ matrix.app.name && toJSON(matrix.app) || '' }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}         # Cloudflare Access service token (vm-docker-tunnel SSH)
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
       REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
     steps:

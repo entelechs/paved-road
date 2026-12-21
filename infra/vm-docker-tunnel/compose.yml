@@ -1,0 +1,53 @@
+# The fixed part of a vm-docker-tunnel server, in /opt/paved-road (bootstrap.sh puts it there and starts it).
+# The apps are not in this file: the pipeline starts them as <app>-blue/-green and previews as <app>-pr-<n>, on the
+# same network. Nothing listens on a public port. Settings come from env files, not from ${VAR} interpolation: with
+# `${VAR:?}`, one empty variable makes every compose command fail, also the ones that do not use it.
+name: paved-road
+
+networks:
+  default:
+    name: paved-road
+    driver_opts:
+      com.docker.network.bridge.name: pr0   # fixed name, so the firewall lets cloudflared reach sshd (and nothing else)
+
+services:
+  # the only upstream of the tunnel: every public hostname → http://caddy:80 → the app's container
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: paved-road-caddy
+    restart: unless-stopped
+    volumes:
+      - /etc/paved-road/caddy:/etc/caddy:ro   # Caddyfile and sites/, written by the pipeline (user deploy)
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: { driver: local }
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: paved-road-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file: /etc/paved-road/tunnel.env     # TUNNEL_TOKEN, root-only
+    extra_hosts: ["host.docker.internal:host-gateway"]   # the SSH hostname → ssh://host.docker.internal:22
+    logging: { driver: local }
+    # no depends_on: the tunnel, and with it the way in for the deploy, stays up whatever else fails
+
+  # optional (POSTGRES=yes): one Postgres for all apps; a role and a database per app, and per preview
+  postgres:
+    profiles: [postgres]
+    image: postgres:17-alpine
+    container_name: paved-road-postgres
+    restart: unless-stopped
+    env_file: /etc/paved-road/postgres.env   # POSTGRES_PASSWORD, root-only
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: { driver: local }
+
+volumes:
+  caddy-data:
+  caddy-config:
+  pgdata:

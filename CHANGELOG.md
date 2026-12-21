@@ -4,6 +4,27 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.17.0: a server with no open ports (vm-docker-tunnel)
+- New target `vm-docker-tunnel`: one Linux VM that accepts no connection from the internet. People and deploys come
+  in through a Cloudflare Tunnel behind Cloudflare Access; CI's SSH goes through `cloudflared access ssh` with an
+  Access service token (new secrets `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, passed by name) and a pinned
+  host key. Set-up: `infra/vm-docker-tunnel/` (checklist, `bootstrap.sh`, compose file, root-owned helpers).
+- Blue/green per app: `<app>-blue` and `<app>-green` on a private Docker network behind Caddy; the candidate is
+  checked from inside the network, promote rewrites the app's Caddy site and reloads it, rollback flips back in
+  seconds. Images are streamed over SSH, or pulled by digest from `REGISTRY_IMAGE`.
+- `apps.yml` `migrate` runs once with the new image before stage. Both colours share the database, so the adapter
+  refuses to migrate when `db-guard.yml` is missing (`DB_GUARD=off` to override).
+- Previews on `pr-<n>-<app>.<PREVIEW_DOMAIN>` (one level: the free certificate covers it). The adapter adds the
+  DNS record to the tunnel only after it has found an Access application that covers the name (fail closed, unless
+  `PREVIEW_PUBLIC=true`); the tunnel's catch-all goes to Caddy, so CI never edits the tunnel. With a database, each
+  preview gets `<app>_pr_<n>` in the shared Postgres, migrated and seeded, dropped when the pull request closes,
+  through a root-owned script: GitHub never holds the Postgres superuser password.
+- Nightly `pg_dump` and restic off-site backup on the VM. The quarterly restore drill can restore for real: with
+  `RESTORE_DRILL_DATABASES`, the VM restores the latest snapshot into a scratch database and the row counts go on
+  the drill issue. The restic password stays on the VM.
+- The SSH code of `vm-docker` moved to `.github/deploy/ssh.sh`, shared by both VM adapters (no change in
+  behaviour). The stubbed adapter test covers a full vm-docker-tunnel cycle. Course lesson 15.
+
 ## v0.16.0: several apps in one repository
 - Optional `apps.yml` in the repository root lists the apps of a monorepo: folder, Dockerfile, build context and
   stage, port, health path, kind, CI command, and an optional `migrate` command (with its own Dockerfile stage) and

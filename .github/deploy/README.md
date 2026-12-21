@@ -8,6 +8,7 @@ variable `DEPLOY_TARGET`. Switching provider = another adapter + its set-up scri
 | `azure-container-apps` | Azure Container Apps | Entra ID (Easy Auth) | revisions + traffic weights | `infra/azure-container-apps/setup.sh` |
 | `google-cloud-run` | Google Cloud Run | IAP (Google/Workspace accounts) | `--no-traffic` revisions + tags | `infra/google-cloud-run/setup.sh` |
 | `vm-docker` | any Linux VM with Docker + Caddy, over SSH (Hetzner, DigitalOcean, Azure/AWS VM, on-premises) | Caddy `forward_auth` (e.g. oauth2-proxy) | one container per release, Caddy switch | `infra/vm-docker/bootstrap.sh` |
+| `vm-docker-tunnel` | a Linux VM with **no open ports**: Cloudflare Tunnel in, SSH through Cloudflare Access; optional shared Postgres with a database per preview, restic backups | Cloudflare Access (checked before a preview gets its address) | `<app>-blue`/`<app>-green`, Caddy reload | `infra/vm-docker-tunnel/` |
 | `vercel` | Vercel, static sites | Vercel Authentication | production deployment without the domain, then `vercel promote` | `infra/vercel/README.md` |
 | `cloudflare-pages` | Cloudflare Pages, static sites | Cloudflare Access | a `release-candidate` branch deployment, then the same files to `main` | `infra/cloudflare-pages/README.md` |
 | `cloudflare-workers` | Cloudflare Workers with static assets: a site plus a small server part | Cloudflare Access | a version with the alias `release-candidate`, then `versions deploy` at 100% | `infra/cloudflare-workers/README.md` |
@@ -64,7 +65,8 @@ The app side of the contract is in `templates/health.md`: a container on `$PORT`
 - Variables: `toJSON(vars)` reaches the adapter as `VARS_JSON`; read them with `var`/`need`. Put provider settings in
   the GitHub **environments** `preview` and `production` (environment values win over repository values), so the
   preview job never sees production settings.
-- Secrets are passed by name only. The workflows pass `SSH_PRIVATE_KEY`, `PREVIEW_AUTH_CLIENT_SECRET`,
+- Secrets are passed by name only. The workflows pass `SSH_PRIVATE_KEY`, `CF_ACCESS_CLIENT_ID` and
+  `CF_ACCESS_CLIENT_SECRET` (a Cloudflare Access service token, for SSH through a tunnel), `PREVIEW_AUTH_CLIENT_SECRET`,
   `DEPLOY_TOKEN` (a generic API token for providers that use one), `REGISTRY_PASSWORD` (push to an outside registry)
   and `PROTECTION_BYPASS_SECRET` (lets the checks past preview protection). A new secret = one line in the workflows' `env:`.
 - Cloud logins are OIDC (`.github/actions/provider-login`): no cloud passwords in GitHub.
