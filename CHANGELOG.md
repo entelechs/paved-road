@@ -4,11 +4,15 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
-## v0.17.4: a one-person repository can merge again
+## v0.17.4: a one-person repository can merge, and previews with a database start
 - `infra/github-settings.sh` with `REVIEWERS=0` now also turns off "approval of the most recent push" and "extra
   approval for unattributed changes" on `main`. Before, only the approval count went to 0, while those two rules
   still waited for someone other than the author: every pull request stayed blocked ("the base branch policy
   prohibits the merge"). Fix an existing repository by running the script again with the same settings.
+- vm-docker-tunnel: a preview with a database never started. The remote script reaches the VM on stdin
+  (`bash -s`), and `paved-road-db` (which runs `docker exec -i ... psql`) read the rest of it: migrations and seed
+  ran, the container and its Caddy site did not, bash still ended with 0, and the check then waited for an app that
+  was never started ("no answer"). Every command in a remote script that could read stdin now gets `</dev/null`.
 
 ## v0.17.3: an hourly monitor, and Dependabot finds the Dockerfiles
 - The production health check (`monitor.yml`) runs every hour instead of every 15 minutes. Every 15 minutes cost

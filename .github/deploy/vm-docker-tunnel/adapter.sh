@@ -53,6 +53,8 @@ _tunnel_ssh() {
 tremote() { _tunnel_ssh; remote "$@"; }
 
 # Shared remote functions. Everything the VM needs comes in as arguments.
+# The remote script arrives on stdin (bash -s): every command in it that could read stdin (sudo helpers that run
+# `docker exec -i ... psql`, docker run) gets </dev/null, or it swallows the rest of the script and bash ends with 0.
 read -r -d '' REMOTE_LIB <<'SH' || true
 P=/var/lib/paved-road E=/etc/paved-road
 reload_caddy() { docker exec "$1" caddy reload --config /etc/caddy/Caddyfile >/dev/null; }
@@ -65,7 +67,7 @@ run_app() {
   for v in $vols; do if [ "$role" = production ]; then a+=(-v "$v"); else a+=(-v "${v#*:}"); fi; done
   docker run -d --name "$name" --restart unless-stopped --network "$net" ${a[@]+"${a[@]}"} \
     -e APP_ENV="$role" -e APP_VERSION="$ver" -e PORT="$port" \
-    --label paved-road.app="$app" --label paved-road.role="$role" --label paved-road.version="$ver" "$img" >/dev/null
+    --label paved-road.app="$app" --label paved-road.role="$role" --label paved-road.version="$ver" "$img" </dev/null >/dev/null
 }
 # site FILE HOST CONTAINER PORT CADDY: Caddy sends HOST to CONTAINER (cloudflared → http://caddy:80 → app)
 site() {
@@ -141,7 +143,7 @@ cmd_migrate() {
   tremote "$REMOTE_LIB"'
     a=(); for f in "$E/$3.env"; do [ -f "$f" ] && a+=(--env-file "$f"); done
     echo "migrate $3 with $1" >&2
-    docker run --rm --network "$4" ${a[@]+"${a[@]}"} -e APP_ENV=production -e APP_VERSION="$5" "$1" sh -c "$2" >&2' \
+    docker run --rm --network "$4" ${a[@]+"${a[@]}"} -e APP_ENV=production -e APP_VERSION="$5" "$1" sh -c "$2" </dev/null >&2' \
     "${MIGRATE_IMAGE:-${IMAGE:?}}" "$cmd" "$APP" "$NET" "$VERSION"
 }
 
@@ -213,11 +215,11 @@ cmd_preview_up() {
     name=$1 img=$2 mig=$3 app=$4 pr=$5 ver=$6 port=$7 net=$8 caddy=$9 host=${10} vols=${11} db=${12} migrate=${13} seed=${14}
     envs=("$E/$app.preview.env")
     if [ "$db" = yes ]; then
-      sudo /usr/local/sbin/paved-road-db preview-create "$app" "$pr" >&2   # writes $E/$app.pr-$pr.env (DATABASE_URL)
+      sudo /usr/local/sbin/paved-road-db preview-create "$app" "$pr" </dev/null >&2   # writes $E/$app.pr-$pr.env (DATABASE_URL)
       envs+=("$E/$app.pr-$pr.env")
       a=(); for f in "${envs[@]}"; do [ -f "$f" ] && a+=(--env-file "$f"); done
       for c in "$migrate" "$seed"; do
-        [ -z "$c" ] || docker run --rm --network "$net" ${a[@]+"${a[@]}"} -e APP_ENV=preview -e APP_VERSION="$ver" "$mig" sh -c "$c" >&2
+        [ -z "$c" ] || docker run --rm --network "$net" ${a[@]+"${a[@]}"} -e APP_ENV=preview -e APP_VERSION="$ver" "$mig" sh -c "$c" </dev/null >&2
       done
     fi
     run_app "$name" "$img" preview "$app" "$ver" "$port" "$net" "$vols" "${envs[@]}"
@@ -238,7 +240,7 @@ cmd_preview_down() {
   tremote "$REMOTE_LIB"'
     docker rm -f -v "$1" >/dev/null 2>&1 || true
     rm -f "$E/caddy/sites/$1.caddy"; reload_caddy "$4"
-    sudo /usr/local/sbin/paved-road-db preview-drop "$2" "$3" >&2 || true
+    sudo /usr/local/sbin/paved-road-db preview-drop "$2" "$3" </dev/null >&2 || true
     docker images --format "{{.Repository}}:{{.Tag}}" | grep -E "^$2(-migrate)?:pr-$3-" | xargs -r docker rmi >/dev/null 2>&1 || true' \
     "$PREVIEW_NAME" "$APP" "$PR" "$CADDY"
   if [ -n "${DEPLOY_TOKEN:-}" ]; then dns_down "$host"; else log "no DEPLOY_TOKEN: remove the DNS record $host yourself"; fi
@@ -314,5 +316,5 @@ cmd_live_url() { local h; h=$(need PRODUCTION_HOST); out url "https://$h"; }
 cmd_restore_drill() {
   local dbs; dbs=$(need RESTORE_DRILL_DATABASES)
   [[ "$dbs" =~ ^[a-z0-9_]+(,[a-z0-9_]+)*$ ]] || die "RESTORE_DRILL_DATABASES: database names separated by commas."
-  tremote 'for d in ${1//,/ }; do sudo /usr/local/sbin/paved-road-restore-drill "$d"; done' "$dbs"
+  tremote 'for d in ${1//,/ }; do sudo /usr/local/sbin/paved-road-restore-drill "$d" </dev/null; done' "$dbs"
 }
