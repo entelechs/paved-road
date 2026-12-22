@@ -13,6 +13,10 @@ has a lesson per version.
   (`bash -s`), and `paved-road-db` (which runs `docker exec -i ... psql`) read the rest of it: migrations and seed
   ran, the container and its Caddy site did not, bash still ended with 0, and the check then waited for an app that
   was never started ("no answer"). Every command in a remote script that could read stdin now gets `</dev/null`.
+- vm-docker-tunnel: the repository variable `PRODUCTION_CHECK=vm` makes the release check production on the VM,
+  through Caddy with the production host name (new adapter command `check_live`), and skip the public header check.
+  For a zone where Cloudflare challenges GitHub's runners: Bot Fight Mode cannot be skipped on the free plan, so the
+  public check always failed although the app was live. Without the variable nothing changes.
 
 ## v0.17.3: an hourly monitor, and Dependabot finds the Dockerfiles
 - The production health check (`monitor.yml`) runs every hour instead of every 15 minutes. Every 15 minutes cost

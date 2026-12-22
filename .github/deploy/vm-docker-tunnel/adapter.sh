@@ -309,6 +309,20 @@ cmd_cleanup() {
 
 cmd_live_url() { local h; h=$(need PRODUCTION_HOST); out url "https://$h"; }
 
+# PRODUCTION_CHECK=vm: the release checks production on the VM, through Caddy with the production host name, instead
+# of over the internet. For a zone where Cloudflare challenges GitHub's runners (Bot Fight Mode cannot be skipped on
+# the free plan). Proves the switch (host → live container → VERSION); the tunnel and Access are not in the path.
+cmd_check_live() {
+  local host; host=$(need PRODUCTION_HOST)
+  tremote '
+    for i in 1 2 3 4 5 6; do
+      body=$(docker exec "$1" wget -qO- -T 5 --header "Host: $2" "http://127.0.0.1:80$3" 2>/dev/null || true)
+      if [ -n "$body" ] && [[ "$body" == *"$4"* ]]; then echo "healthy via Caddy ($2): $body"; exit 0; fi
+      echo "attempt $i: ${body:-no answer}" >&2; sleep 10
+    done
+    exit 1' "$CADDY" "$host" "${HEALTH_PATH:?}" "${VERSION:?}"
+}
+
 # ---------- quarterly restore drill (restore-drill.yml) ----------
 
 # The VM restores the latest off-site snapshot into a scratch database and reports row counts. The restic password
