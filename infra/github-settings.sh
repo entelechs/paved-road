@@ -46,7 +46,10 @@ apply_ruleset() { # apply_ruleset JSON: create or update the ruleset with that n
 apps=false; [ -f "$HERE/apps.yml" ] && apps=true
 ruleset=$(jq --argjson n "$REVIEWERS" --arg signed "${SIGNED_COMMITS:-false}" --arg apps "$apps" '
   (.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count) = $n
-  | if $n == 0 then (.rules[] | select(.type == "pull_request") | .parameters.require_code_owner_review) = false else . end
+  # zero reviewers (one-person team): no rule may still wait for another person to approve, or nothing can ever merge
+  | if $n == 0 then (.rules[] | select(.type == "pull_request") | .parameters) |=
+      (.require_code_owner_review = false | .require_last_push_approval = false
+       | .require_extra_approval_for_unattributed_changes = false) else . end
   | if $signed == "true" then .rules += [{"type": "required_signatures"}] else . end
   | if $apps == "true" then (.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks) |=
       ([.[] | select(.context != "Build · lint · tests" and .context != "What goes live · build and scan")] + [{"context": "CI · all apps"}])

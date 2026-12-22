@@ -4,6 +4,12 @@ Every version of the paved road, newest first. An app repository made from the t
 template update pull request shows here what changed and why. The course (`docs/course/`, in the template repository)
 has a lesson per version.
 
+## v0.17.4: a one-person repository can merge again
+- `infra/github-settings.sh` with `REVIEWERS=0` now also turns off "approval of the most recent push" and "extra
+  approval for unattributed changes" on `main`. Before, only the approval count went to 0, while those two rules
+  still waited for someone other than the author: every pull request stayed blocked ("the base branch policy
+  prohibits the merge"). Fix an existing repository by running the script again with the same settings.
+
 ## v0.17.3: an hourly monitor, and Dependabot finds the Dockerfiles
 - The production health check (`monitor.yml`) runs every hour instead of every 15 minutes. Every 15 minutes cost
   about 2,900 GitHub Actions minutes a month (each run counts as at least one minute), more than GitHub Free (2,000)
