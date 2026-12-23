@@ -295,14 +295,21 @@ cmd_rollback() {
   tremote 'docker start "$1" >/dev/null' "$target"
   tremote "$REMOTE_LIB"'healthy "$1" "$2" "$3" "" "$4" 6' "$target" "$PORT" "$HEALTH_PATH" "$CADDY"
   _point "$target"
+  # the version rolled away from stops (kept for a roll forward), like the previous one after a release
+  [ -z "$live" ] || [ "$live" = "$target" ] || tremote 'docker stop "$1" >/dev/null' "$live"
   out from "$live"; out to "$target"
 }
 
-# Blue and green both stay (live and previous); remove anything older of this app, and unused images.
+# Blue and green both stay (live and previous); remove anything older of this app, and unused images. The previous
+# colour is stopped, not removed: a running old version would still do its background work (scheduled jobs, syncs)
+# against the production database with the old code. Rollback starts it again (docker start).
 cmd_cleanup() {
   tremote '
+    live=$(cat "/var/lib/paved-road/$1.live" 2>/dev/null || true)
     for c in $(docker ps -a --filter "label=paved-road.app=$1" --filter label=paved-road.role=production --format "{{.Names}}"); do
-      [ "$c" = "$1-blue" ] || [ "$c" = "$1-green" ] || docker rm -f "$c" >/dev/null
+      if [ "$c" = "$1-blue" ] || [ "$c" = "$1-green" ]; then
+        [ -z "$live" ] || [ "$c" = "$live" ] || { docker stop "$c" >/dev/null && echo "stopped the previous version $c (kept for rollback)" >&2; }
+      else docker rm -f "$c" >/dev/null; fi
     done
     docker image prune -af --filter "until=168h" >/dev/null || true' "$APP"
 }

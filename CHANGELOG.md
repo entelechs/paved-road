@@ -17,6 +17,10 @@ has a lesson per version.
   through Caddy with the production host name (new adapter command `check_live`), and skip the public header check.
   For a zone where Cloudflare challenges GitHub's runners: Bot Fight Mode cannot be skipped on the free plan, so the
   public check always failed although the app was live. Without the variable nothing changes.
+- vm-docker-tunnel: after a release the previous colour is stopped instead of left running (rollback starts it
+  again; a rollback stops the colour it moves away from). A running old version kept doing its background work (a
+  scheduled sync, a queue worker) against the production database with the old code, undoing what the new version
+  had fixed.
 
 ## v0.17.3: an hourly monitor, and Dependabot finds the Dockerfiles
 - The production health check (`monitor.yml`) runs every hour instead of every 15 minutes. Every 15 minutes cost
