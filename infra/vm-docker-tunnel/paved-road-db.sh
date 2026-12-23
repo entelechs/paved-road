@@ -12,6 +12,7 @@ PG_CONTAINER=paved-road-postgres PG_HOST=paved-road-postgres
 [ ! -f "$E/paved-road.conf" ] || . "$E/paved-road.conf"
 die() { echo "paved-road-db: $*" >&2; exit 1; }
 psql_() { docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -qtA "$@"; }
+# (-i is for the heredocs below; callers over ssh pass </dev/null so a -c query cannot eat their script)
 app=${2:-}; [[ "$app" =~ ^[a-z][a-z0-9-]{0,29}$ ]] || die "app name: lowercase letters, digits and dashes"
 base=${app//-/_}
 docker inspect "$PG_CONTAINER" >/dev/null 2>&1 || die "no Postgres container $PG_CONTAINER (POSTGRES=yes in bootstrap.sh, or PG_CONTAINER in $E/paved-road.conf)"
